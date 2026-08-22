@@ -1,0 +1,327 @@
+// =====================================================================================================
+//  TrackedChassisMotor.cs
+//  WASD driving for the tracked chassis. Unity 6000.5 / URP / NEW INPUT SYSTEM ONLY.
+//
+//  WHY NOT A RIGIDBODY
+//  -------------------
+//  A heavily-tuned procedural IK arm rides on this thing and writes its bones in LateUpdate. A dynamic
+//  Rigidbody parent would hand the arm an interpolated, physics-stepped pose that changes between
+//  FixedUpdate and LateUpdate, and every millimetre of that jitter would show up at the fingertips
+//  0.7 m away. The room floor is flat and the vehicle never needs to be pushed by anything, so this
+//  drives the transform directly and uses physics only for TESTS: an OverlapBox to refuse a pose that
+//  would put the hull inside a wall, and a downward ray to sit on the floor.
+//
+//  STEERING IS DIFFERENTIAL, AND THE GAUGE IS MEASURED
+//  ---------------------------------------------------
+//  A tracked vehicle turns because the two belts run at different speeds:
+//
+//      vL = v + omega * gauge/2        vR = v - omega * gauge/2        (omega > 0 turns right)
+//
+//  Unity yaw is positive clockwise seen from above, i.e. positive = turning right, so the OUTER (left)
+//  track is the fast one. The gauge comes from TrackedChassisRig, which measures it off the two belt
+//  centroids - hardcoding it would silently desync the visible track speed from the turn the moment
+//  anyone rescales the prefab.
+//
+//  BLOCKING RESOLVES IN THREE TRIES
+//  --------------------------------
+//  move+turn, then turn only, then move only. That is what lets the hull slide along a wall instead of
+//  welding itself to it, and it costs at most three OverlapBox calls in the frame you are actually
+//  touching something.
+// =====================================================================================================
+
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+[DisallowMultipleComponent]
+[RequireComponent(typeof(TrackedChassisRig))]
+[DefaultExecutionOrder(-200)]   // after the rig (-300), before the belts (-150) and the arm IK (0)
+public class TrackedChassisMotor : MonoBehaviour
+{
+    // ------------------------------------------------------------------ input
+
+    [Header("Input (new Input System)")]
+    [Tooltip("Uncheck to freeze the vehicle without disabling the component - a mode arbiter can hold " +
+             "this while the arm is docked or a cutscene is playing.")]
+    public bool driveEnabled = true;
+
+    public Key forwardKey = Key.W;
+    public Key backKey = Key.S;
+    public Key steerLeftKey = Key.A;
+    public Key steerRightKey = Key.D;
+    public Key sprintKey = Key.LeftShift;
+
+    [Tooltip("Also accept the arrow keys.")]
+    public bool acceptArrowKeys = true;
+
+    // ------------------------------------------------------------------ motion
+
+    [Header("Motion")]
+    [Tooltip("Top speed in m/s. A 1.45 m robot at 1.2 m/s crosses the 7.5 m room in about six seconds.")]
+    public float maxSpeed = 1.2f;
+    [Tooltip("Multiplies maxSpeed while the sprint key is held.")]
+    public float sprintMultiplier = 1.8f;
+    [Tooltip("Reverse is slower, as a fraction of maxSpeed.")]
+    [Range(0.1f, 1f)] public float reverseFraction = 0.55f;
+
+    [Tooltip("m/s^2 while a throttle key is held.")]
+    public float acceleration = 3.0f;
+    [Tooltip("m/s^2 while no throttle key is held.")]
+    public float deceleration = 5.0f;
+
+    [Tooltip("Top yaw rate in deg/s when turning on the spot.")]
+    public float maxTurnRate = 100f;
+    [Tooltip("deg/s^2 for the yaw rate to reach its target.")]
+    public float turnAcceleration = 480f;
+    [Tooltip("Yaw rate at full speed as a fraction of maxTurnRate. Below 1 the vehicle turns tighter " +
+             "when crawling than when charging, which is what a tracked machine actually does.")]
+    [Range(0.1f, 1f)] public float turnRateAtTopSpeed = 0.55f;
+
+    // ------------------------------------------------------------------ ground and blocking
+
+    [Header("Ground")]
+    public bool stickToGround = true;
+    [Tooltip("Layers treated as drivable floor.")]
+    public LayerMask groundMask = ~0;
+    [Tooltip("Ray starts this far above the hull origin.")]
+    public float groundProbeUp = 0.60f;
+    [Tooltip("and reaches this far below it.")]
+    public float groundProbeDown = 1.20f;
+    [Tooltip("Metres per second the hull settles onto a new floor height. 0 snaps instantly.")]
+    public float groundSnapSpeed = 6f;
+
+    [Header("Blocking")]
+    public bool blockOnObstacles = true;
+    [Tooltip("Layers that stop the hull. Leave the floor layer IN here only if the floor collider does " +
+             "not overlap the hull box - it normally does, so exclude it.")]
+    public LayerMask obstacleMask = ~0;
+    [Tooltip("Shrinks the test box on every axis so the hull can pass gaps exactly its own size and " +
+             "does not weld itself to a wall it is already touching.")]
+    public float collisionSkin = 0.04f;
+    [Tooltip("Raise the test box off the floor by this much so the floor collider is never a blocker.")]
+    public float collisionFloorLift = 0.05f;
+
+    [Header("Debug")]
+    public bool drawGizmos = true;
+    public bool logBlocking = false;
+
+    // ------------------------------------------------------------------ outputs
+
+    /// <summary>Signed forward speed, m/s.</summary>
+    public float Speed { get { return _speed; } }
+    /// <summary>Signed yaw rate, deg/s, positive turning right.</summary>
+    public float YawRateDeg { get { return _yawRate; } }
+    /// <summary>Belt surface speed of the left track, m/s. Feeds TrackedChassisAnimator.</summary>
+    public float LeftTrackSpeed { get { return _vL; } }
+    /// <summary>Belt surface speed of the right track, m/s.</summary>
+    public float RightTrackSpeed { get { return _vR; } }
+    /// <summary>True while either belt is moving fast enough to be worth animating.</summary>
+    public bool IsMoving { get { return Mathf.Abs(_vL) > 1e-3f || Mathf.Abs(_vR) > 1e-3f; } }
+    /// <summary>True on the frames a wall refused the requested pose.</summary>
+    public bool IsBlocked { get { return _blocked; } }
+
+    // ------------------------------------------------------------------ state
+
+    TrackedChassisRig _rig;
+    float _speed, _yawRate, _vL, _vR;
+    bool _blocked;
+    Vector3 _boxCentreLocal, _boxHalfLocal;
+    readonly Collider[] _hits = new Collider[24];
+    readonly List<Collider> _own = new List<Collider>();
+
+    void Awake()
+    {
+        _rig = GetComponent<TrackedChassisRig>();
+        if (_rig != null && !_rig.IsReady) _rig.Measure();
+
+        MeasureBox();
+        _own.Clear();
+        GetComponentsInChildren(true, _own);
+    }
+
+    /// <summary>
+    /// Local-space AABB of every renderer under this transform. Computed here rather than taken from
+    /// the rig hull size because the box also needs a CENTRE, and the model origin sits on the ground
+    /// rather than in the middle of the hull.
+    /// </summary>
+    void MeasureBox()
+    {
+        var rends = GetComponentsInChildren<Renderer>(true);
+        if (rends.Length == 0)
+        {
+            _boxCentreLocal = Vector3.up * 0.25f;
+            _boxHalfLocal = new Vector3(0.4f, 0.25f, 0.6f);
+            return;
+        }
+
+        Vector3 mn = Vector3.one * float.MaxValue, mx = Vector3.one * float.MinValue;
+        Matrix4x4 w2l = transform.worldToLocalMatrix;
+        foreach (Renderer r in rends)
+        {
+            Bounds b = r.bounds;
+            Vector3 c = b.center, e = b.extents;
+            for (int i = 0; i < 8; i++)
+            {
+                Vector3 corner = c + new Vector3(
+                    ((i & 1) == 0 ? -e.x : e.x),
+                    ((i & 2) == 0 ? -e.y : e.y),
+                    ((i & 4) == 0 ? -e.z : e.z));
+                Vector3 lp = w2l.MultiplyPoint3x4(corner);
+                mn = Vector3.Min(mn, lp);
+                mx = Vector3.Max(mx, lp);
+            }
+        }
+
+        // lift the underside so the floor collider is never what blocks us
+        mn.y += collisionFloorLift;
+        if (mx.y < mn.y) mx.y = mn.y;
+
+        _boxCentreLocal = (mn + mx) * 0.5f;
+        _boxHalfLocal = Vector3.Max((mx - mn) * 0.5f - Vector3.one * collisionSkin, Vector3.one * 0.01f);
+    }
+
+    // ------------------------------------------------------------------ frame
+
+    void Update()
+    {
+        float dt = Time.deltaTime;
+        if (dt <= 0f) return;
+        if (dt > 0.1f) dt = 0.1f;               // a hitch must not teleport the hull through a wall
+
+        float throttle, steer;
+        ReadInput(out throttle, out steer);
+
+        // ---- longitudinal ----
+        float top = maxSpeed * (Held(sprintKey) ? sprintMultiplier : 1f);
+        float wanted = throttle >= 0f ? throttle * top : throttle * top * reverseFraction;
+        float rate = Mathf.Approximately(throttle, 0f) ? deceleration : acceleration;
+        _speed = Mathf.MoveTowards(_speed, wanted, rate * dt);
+
+        // ---- yaw ----
+        float speedFrac = top > 1e-4f ? Mathf.Clamp01(Mathf.Abs(_speed) / top) : 0f;
+        float turnCap = maxTurnRate * Mathf.Lerp(1f, turnRateAtTopSpeed, speedFrac);
+        float wantedYaw = steer * turnCap;
+        _yawRate = Mathf.MoveTowards(_yawRate, wantedYaw, turnAcceleration * dt);
+
+        // ---- propose a pose, then let the world veto it ----
+        Vector3 p0 = transform.position;
+        Quaternion r0 = transform.rotation;
+
+        float dYaw = _yawRate * dt;
+        Vector3 dPos = transform.forward * (_speed * dt);
+
+        _blocked = false;
+        if (!TryPose(p0 + dPos, r0 * Quaternion.Euler(0f, dYaw, 0f)))
+        {
+            _blocked = true;
+            if (!TryPose(p0, r0 * Quaternion.Euler(0f, dYaw, 0f)))         // turn in place
+            {
+                if (!TryPose(p0 + dPos, r0))                               // straight on
+                {
+                    _speed = 0f;
+                    _yawRate = 0f;
+                }
+                else _yawRate = 0f;
+            }
+            else _speed = 0f;
+
+            if (logBlocking) Debug.Log("[TrackedChassisMotor] blocked", this);
+        }
+
+        if (stickToGround) SnapToGround(dt);
+
+        // ---- belt speeds for the animator ----
+        float gauge = _rig != null ? _rig.TrackGauge : 0f;
+        float half = gauge * 0.5f;
+        float omega = _yawRate * Mathf.Deg2Rad;        // positive = turning right
+        _vL = _speed + omega * half;                   // outer track on a right turn
+        _vR = _speed - omega * half;
+    }
+
+    void ReadInput(out float throttle, out float steer)
+    {
+        throttle = 0f;
+        steer = 0f;
+        if (!driveEnabled) return;
+
+        Keyboard k = Keyboard.current;
+        if (k == null) return;
+
+        if (Held(forwardKey) || (acceptArrowKeys && k.upArrowKey.isPressed)) throttle += 1f;
+        if (Held(backKey) || (acceptArrowKeys && k.downArrowKey.isPressed)) throttle -= 1f;
+        if (Held(steerRightKey) || (acceptArrowKeys && k.rightArrowKey.isPressed)) steer += 1f;
+        if (Held(steerLeftKey) || (acceptArrowKeys && k.leftArrowKey.isPressed)) steer -= 1f;
+    }
+
+    static bool Held(Key key)
+    {
+        Keyboard k = Keyboard.current;
+        if (k == null || key == Key.None) return false;
+        return k[key].isPressed;
+    }
+
+    /// <summary>Applies the pose if nothing solid is already there. Returns whether it was applied.</summary>
+    bool TryPose(Vector3 pos, Quaternion rot)
+    {
+        if (blockOnObstacles && Overlaps(pos, rot)) return false;
+        transform.SetPositionAndRotation(pos, rot);
+        return true;
+    }
+
+    bool Overlaps(Vector3 pos, Quaternion rot)
+    {
+        // lossyScale, not localScale: _boxLocal was derived from world renderer bounds through
+        // worldToLocalMatrix, so it is already in THIS transform frame and any ancestor scale has to be
+        // reapplied to get back to world metres.
+        Vector3 centre = pos + rot * Vector3.Scale(_boxCentreLocal, transform.lossyScale);
+        Vector3 half = Vector3.Scale(_boxHalfLocal, AbsScale(transform.lossyScale));
+
+        int n = Physics.OverlapBoxNonAlloc(centre, half, _hits, rot, obstacleMask,
+                                           QueryTriggerInteraction.Ignore);
+        for (int i = 0; i < n; i++)
+        {
+            Collider c = _hits[i];
+            if (c == null) continue;
+            if (c.transform.IsChildOf(transform)) continue;     // ourselves, the arm, anything we carry
+            return true;
+        }
+        return false;
+    }
+
+    static Vector3 AbsScale(Vector3 s)
+    {
+        return new Vector3(Mathf.Abs(s.x), Mathf.Abs(s.y), Mathf.Abs(s.z));
+    }
+
+    void SnapToGround(float dt)
+    {
+        Vector3 origin = transform.position + Vector3.up * groundProbeUp;
+        RaycastHit hit;
+        if (!Physics.Raycast(origin, Vector3.down, out hit, groundProbeUp + groundProbeDown,
+                             groundMask, QueryTriggerInteraction.Ignore))
+            return;
+        if (hit.collider.transform.IsChildOf(transform)) return;
+
+        Vector3 p = transform.position;
+        float target = hit.point.y;
+        p.y = groundSnapSpeed <= 0f ? target : Mathf.MoveTowards(p.y, target, groundSnapSpeed * dt);
+        transform.position = p;
+    }
+
+    // ------------------------------------------------------------------ gizmos
+
+    void OnDrawGizmosSelected()
+    {
+        if (!drawGizmos) return;
+        if (_boxHalfLocal == Vector3.zero) MeasureBox();
+
+        Gizmos.matrix = Matrix4x4.TRS(transform.position, transform.rotation, AbsScale(transform.lossyScale));
+        Gizmos.color = _blocked ? new Color(1f, 0.3f, 0.2f, 0.9f) : new Color(0.3f, 0.9f, 1f, 0.6f);
+        Gizmos.DrawWireCube(_boxCentreLocal, _boxHalfLocal * 2f);
+        Gizmos.matrix = Matrix4x4.identity;
+
+        Gizmos.color = new Color(1f, 0.85f, 0.2f, 0.9f);
+        Vector3 o = transform.position + Vector3.up * groundProbeUp;
+        Gizmos.DrawLine(o, o + Vector3.down * (groundProbeUp + groundProbeDown));
+    }
+}
