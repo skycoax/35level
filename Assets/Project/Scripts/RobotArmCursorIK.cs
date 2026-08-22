@@ -1,4 +1,4 @@
-// =====================================================================================================
+﻿// =====================================================================================================
 //  RobotArmCursorIK.cs
 //  Procedural "robot arm follows the mouse cursor" driver for the 3-DOF RobotArm rig.
 //  Unity 6000.5 / URP / NEW INPUT SYSTEM ONLY. No Animation Rigging, no other packages.
@@ -368,6 +368,21 @@ public class RobotArmCursorIK : MonoBehaviour
     [Tooltip("Reach envelope, dead zone and desk footprint.")]
     public Color gizmoReachColor = new Color(0.25f, 0.8f, 1f, 0.5f);
 
+    // ========================================================== externally animated pose (clip input)
+    // These three floats are the ENTIRE arm pose in the solver's own parameter space, in degrees. They
+    // exist so an AnimationClip can drive the arm through the same three numbers the solver uses,
+    // instead of through twelve quaternion component curves bound to three separate bone paths. While
+    // animOverride is set they are written straight to the rig and the solver stands down; see
+    // LateUpdate. animOverride is NOT serialised - a scene must never load with the arm frozen.
+    [Header("Animated pose (driven by an AnimationClip - see RobotArmCameraDock)")]
+    [Tooltip("Swivel in degrees, measured off the rest bearing. Only read while a clip is driving.")]
+    public float animYawDeg;
+    [Tooltip("Shoulder plane angle in degrees. The rest value is captured at Awake (this rig: ~58.03).")]
+    public float animShoulderDeg = 58.031f;
+    [Tooltip("Elbow bend in degrees. The rest value is captured at Awake (this rig: ~94.32).")]
+    public float animBendDeg = 94.321f;
+    [System.NonSerialized] public bool animOverride;
+
     // ================================================================================ captured rest
     // Authored rest LOCAL rotations. Every runtime pose is rest * AngleAxis(delta) - never an absolute.
     Quaternion _yawRest, _upperRest, _foreRest;
@@ -427,6 +442,143 @@ public class RobotArmCursorIK : MonoBehaviour
     }
 
     public void SetFollowCursor(bool follow) { followCursor = follow; }
+
+    // ------------------------------------------------------------------ pose kinematics, for bakers
+    // Everything below is PURE with respect to the rig: it reads the captured rest pose and the link
+    // lengths and writes nothing unless the name says it does. An animation baker needs exactly this
+    // to author in the same parameter space the solver runs in, and a second copy of the maths living
+    // in the baker is how the two silently drift apart.
+
+    /// <summary>Rest pose in solver coordinates: (swivel, shoulder, elbow bend), degrees.</summary>
+    public Vector3 RestAnglesDeg { get { return new Vector3(0f, _restPhi1, _restBend); } }
+
+    /// <summary>In-plane link lengths in metres: x = shoulder-&gt;elbow, y = elbow-&gt;FINGERTIP.</summary>
+    public Vector2 LinkLengths { get { return new Vector2(_l1, _l2); } }
+
+    /// <summary>Longest chord the fingertip can be driven to, safety factor included.</summary>
+    public float MaxChord { get { return (_l1 + _l2) * reachSafety; } }
+
+    /// <summary>World position of the shoulder pivot, i.e. the origin of the arm plane.</summary>
+    public Vector3 ShoulderWorld
+    {
+        get { return (upperArmBone != null) ? upperArmBone.position : transform.position; }
+    }
+
+    /// <summary>World direction the rest arm plane points along (its "forward" at swivel 0).</summary>
+    public Vector3 PlaneForwardWorld
+    {
+        get
+        {
+            Vector3 n = (_yawParent != null) ? (_yawParent.rotation * _pitchAxisInYawParent)
+                                             : _pitchAxisInYawParent;
+            n = Vector3.ProjectOnPlane(n, Vector3.up);
+            return (n.sqrMagnitude > 1e-8f) ? Vector3.Cross(Vector3.up, n.normalized) : Vector3.forward;
+        }
+    }
+
+    /// <summary>Horizontal bearing of the rest arm plane, degrees, in world space.</summary>
+    public float RestBearingDeg
+    {
+        get { Vector3 f0 = PlaneForwardWorld; return Mathf.Atan2(f0.x, f0.z) * Mathf.Rad2Deg; }
+    }
+
+    /// <summary>
+    /// Solver pose -&gt; the three bone LOCAL rotations. The single implementation of this rig's pose
+    /// convention: rest * AngleAxis(delta, the bone's own local axis), never an absolute Euler.
+    /// Apply() calls it, the clip playback path calls it, and the edit-mode preview calls it.
+    /// </summary>
+    public void PoseToLocalRotations(float yawDeg, float shoulderDeg, float bendDeg,
+                                     out Quaternion yawLocal, out Quaternion upperLocal,
+                                     out Quaternion foreLocal)
+    {
+        yawLocal = _yawRest * Quaternion.AngleAxis(yawDeg * _yawSign, Vector3.up);
+        upperLocal = _upperRest * Quaternion.AngleAxis(shoulderDeg - _restPhi1, Vector3.right);
+        foreLocal = _foreRest * Quaternion.AngleAxis((_restBend - bendDeg) * _foreSign, Vector3.right);
+    }
+
+    /// <summary>Reads the three solver angles back OUT of whatever the bones currently hold.</summary>
+    public Vector3 ReadPoseFromBones()
+    {
+        if (!_ready || yawBone == null || upperArmBone == null || foreArmBone == null) return RestAnglesDeg;
+        float yaw = DeltaAbout(_yawRest, yawBone.localRotation, Vector3.up) * _yawSign;
+        float dSh = DeltaAbout(_upperRest, upperArmBone.localRotation, Vector3.right);
+        float dEl = DeltaAbout(_foreRest, foreArmBone.localRotation, Vector3.right) * _foreSign;
+        return new Vector3(yaw, _restPhi1 + dSh, _restBend - dEl);
+    }
+
+    /// <summary>Signed rotation of 'cur' away from 'rest' about 'axis', degrees. Inverse of the above.</summary>
+    static float DeltaAbout(Quaternion rest, Quaternion cur, Vector3 axis)
+    {
+        Quaternion d = Quaternion.Inverse(rest) * cur;
+        Vector3 v = new Vector3(d.x, d.y, d.z);
+        float vLen = v.magnitude;
+        if (vLen < 1e-9f) return 0f;
+        // Atan2 rather than Acos(w): stable for the small angles that dominate here, and it keeps the
+        // half-angle inside (-pi, pi] so the doubled result never wraps.
+        float ang = 2f * Mathf.Atan2(vLen, d.w) * Mathf.Rad2Deg;
+        if (Vector3.Dot(v, axis) < 0f) ang = -ang;
+        return Mathf.DeltaAngle(0f, ang);
+    }
+
+    /// <summary>Writes a pose to the rig directly - no servo, no joint clamp, no tabletop guard.</summary>
+    public void ApplyPoseDirect(float yawDeg, float shoulderDeg, float bendDeg)
+    {
+        if (!_ready || yawBone == null || upperArmBone == null || foreArmBone == null) return;
+        WritePose(yawDeg, shoulderDeg, bendDeg);
+    }
+
+    /// <summary>
+    /// Snaps the servo AND the goal onto a pose and kills the velocities. Call this when something
+    /// else has been driving the bones and control is about to come back, or the next frame snaps to
+    /// wherever the servo was left standing.
+    /// </summary>
+    public void AdoptPose(Vector3 anglesDeg)
+    {
+        _curYaw = _goalYaw = anglesDeg.x;
+        _curPhi1 = _goalPhi1 = anglesDeg.y;
+        _curBend = _goalBend = anglesDeg.z;
+        _velYaw = _velPhi1 = _velBend = 0f;
+    }
+
+    /// <summary>AdoptPose, reading the pose out of the live bones.</summary>
+    public void AdoptPoseFromBones() { if (_ready) AdoptPose(ReadPoseFromBones()); }
+
+    /// <summary>
+    /// Runs the REAL solve for an arbitrary world point and hands back the pose, leaving every piece
+    /// of live solver state exactly as it found it. This is how a baker gets poses that already
+    /// respect the joint limits, the reach clamp and the tabletop guard, without a second copy of the
+    /// solve that can drift out of step with this one.
+    /// </summary>
+    public bool TrySolvePose(Vector3 worldPoint, out Vector3 anglesDeg)
+    {
+        anglesDeg = RestAnglesDeg;
+        if (!_ready) return false;
+
+        Vector3 sCursor = _cursorPoint, sGoalPt = _goalPoint;
+        float sYaw = _goalYaw, sPhi1 = _goalPhi1, sBend = _goalBend;
+        bool sHas = _hasTarget;
+
+        _cursorPoint = worldPoint;
+        _hasTarget = true;
+        Solve();
+        anglesDeg = new Vector3(_goalYaw, _goalPhi1, _goalBend);
+
+        _cursorPoint = sCursor; _goalPoint = sGoalPt;
+        _goalYaw = sYaw; _goalPhi1 = sPhi1; _goalBend = sBend;
+        _hasTarget = sHas;
+        return true;
+    }
+
+    /// <summary>Fingertip world position a solver pose would produce. Pure; writes nothing.</summary>
+    public Vector3 TipForPose(float yawDeg, float shoulderDeg, float bendDeg)
+    {
+        float p1 = shoulderDeg * Mathf.Deg2Rad, p2 = (shoulderDeg - bendDeg) * Mathf.Deg2Rad;
+        float r = _l1 * Mathf.Cos(p1) + _l2 * Mathf.Cos(p2);
+        float h = _l1 * Mathf.Sin(p1) + _l2 * Mathf.Sin(p2);
+        Vector3 f = Quaternion.AngleAxis(yawDeg, Vector3.up) * PlaneForwardWorld;
+        Vector3 n = Vector3.Cross(f, Vector3.up);      // the plane normal, carried round by the swivel
+        return ShoulderWorld + f * r + Vector3.up * h + n * _tipLateral;
+    }
 
     /// <summary>Aim height: the cursor ray is intersected here AND the fingertip is driven here.</summary>
     float AimHeight { get { return deskHeight + tipClearance; } }
@@ -495,17 +647,27 @@ public class RobotArmCursorIK : MonoBehaviour
 
     void Awake()
     {
-        AutoResolveBones();
         ClampInspectorValues();
         if (targetCamera == null) targetCamera = Camera.main;   // may still be null; handled per frame
+        if (!CaptureRigGeometry()) enabled = false;
+    }
+
+    /// <summary>
+    /// Captures the rest pose and every constant derived from it. Split out of Awake so an editor
+    /// baker can measure the rig without entering play mode: it resolves bones and fills private
+    /// state, and deliberately touches no serialised tuning value and no component's enabled flag.
+    /// Returns false, having logged why, if the rig cannot be solved.
+    /// </summary>
+    public bool CaptureRigGeometry()
+    {
+        AutoResolveBones();
 
         if (yawBone == null || upperArmBone == null || foreArmBone == null)
         {
             Debug.LogError("[RobotArmCursorIK] Missing bone reference - need '" + yawBoneName + "', '" +
                            upperArmBoneName + "' and '" + foreArmBoneName + "'. Component disabled on '" +
                            name + "'.", this);
-            enabled = false;
-            return;
+            return false;
         }
 
         if (tipOverride == null && fingerTipA == null && fingerTipB == null)
@@ -514,8 +676,7 @@ public class RobotArmCursorIK : MonoBehaviour
                            fingerTipAName + "' / '" + fingerTipBName + "' fingertip bones. Solving to " +
                            "the wrist would undershoot every target by the gripper overhang. Component " +
                            "disabled on '" + name + "'.", this);
-            enabled = false;
-            return;
+            return false;
         }
 
         // ---- rest rotations: the ONLY thing every runtime pose is ever built on top of ---------------
@@ -554,8 +715,7 @@ public class RobotArmCursorIK : MonoBehaviour
         {
             Debug.LogError("[RobotArmCursorIK] Degenerate shoulder pitch axis (vertical): the arm plane " +
                            "cannot be built. Component disabled on '" + name + "'.", this);
-            enabled = false;
-            return;
+            return false;
         }
         n.Normalize();
         _pitchAxisInYawParent = (_yawParent != null) ? (Quaternion.Inverse(_yawParent.rotation) * n) : n;
@@ -586,8 +746,7 @@ public class RobotArmCursorIK : MonoBehaviour
         {
             Debug.LogError("[RobotArmCursorIK] Degenerate link lengths (L1=" + _l1.ToString("F4") +
                            ", L2=" + _l2.ToString("F4") + "). Component disabled on '" + name + "'.", this);
-            enabled = false;
-            return;
+            return false;
         }
 
         _restPhi1 = Mathf.Atan2(h1, r1) * Mathf.Rad2Deg;
@@ -605,6 +764,7 @@ public class RobotArmCursorIK : MonoBehaviour
         _cursorPoint = _goalPoint = tip;
         _hasTarget = false;
         _ready = true;
+        return true;
     }
 
     Vector3 ResolveRestTip()
@@ -639,6 +799,22 @@ public class RobotArmCursorIK : MonoBehaviour
                                "disabled on '" + name + "'.", this);
             }
             enabled = false;
+            return;
+        }
+
+        // An AnimationClip owns the three joints this frame. Its angles go STRAIGHT to the rig: no
+        // servo, no joint clamp and no tabletop guard, because a hand-authored curve is an explicit
+        // instruction and silently bending it would make the Animation window lie about the result.
+        // The servo is parked on the animated pose so the frame control comes back cannot snap.
+        if (animOverride)
+        {
+            // The target keeps tracking even though the clip owns the joints. RobotArmCameraDock reads
+            // CursorTarget to ease the arm onto the pose the cursor is already asking for before it
+            // hands control back - and with this rig's near-zero smoothTime, handing back to a stale
+            // target is a one-frame teleport rather than a soft catch-up.
+            if (followCursor) UpdateTargetFromCursor();
+            AdoptPose(new Vector3(animYawDeg, animShoulderDeg, animBendDeg));
+            WritePose(_curYaw, _curPhi1, _curBend);
             return;
         }
 
@@ -1022,22 +1198,28 @@ public class RobotArmCursorIK : MonoBehaviour
             if (_curPhi1 > before && _velPhi1 < 0f) _velPhi1 = 0f;
         }
 
-        // *** The only writes to the rig. ALWAYS rest * delta, NEVER an absolute Euler. ***
-        // Post-multiplying makes each delta act about the bone's OWN local axis - identical to
-        // Transform.Rotate(..., Space.Self) - which is exactly what the measured DOF table describes.
-        // Pre-multiplying, writing Transform.rotation, or assigning localEulerAngles would all fight
-        // the non-identity rest rotations these bones carry and shear the rig.
-        yawBone.localRotation = _yawRest * Quaternion.AngleAxis(_curYaw * _yawSign, Vector3.up);
+        WritePose(_curYaw, _curPhi1, _curBend);
+    }
 
-        float dShoulder = _curPhi1 - _restPhi1;
-        upperArmBone.localRotation = _upperRest * Quaternion.AngleAxis(dShoulder, Vector3.right);
-
-        // The forearm is a CHILD of the upper arm and shares its world hinge axis, so it already
-        // inherits dShoulder. Its OWN local delta is therefore purely the change in the relative bend:
-        //     phi2 = phi1 - bend  =>  (phi2 - restPhi2) - dShoulder  ==  restBend - bend
-        // Assigning (phi2 - restPhi2) here instead would double-count the shoulder.
-        float dElbow = _restBend - _curBend;
-        foreArmBone.localRotation = _foreRest * Quaternion.AngleAxis(dElbow * _foreSign, Vector3.right);
+    /// <summary>
+    /// *** The only writes to the rig. ALWAYS rest * delta, NEVER an absolute Euler. ***
+    /// Post-multiplying makes each delta act about the bone's OWN local axis - identical to
+    /// Transform.Rotate(..., Space.Self) - which is exactly what the measured DOF table describes.
+    /// Pre-multiplying, writing Transform.rotation, or assigning localEulerAngles would all fight the
+    /// non-identity rest rotations these bones carry and shear the rig.
+    ///
+    /// The forearm is a CHILD of the upper arm and shares its world hinge axis, so it already inherits
+    /// the shoulder's delta. Its OWN local delta is therefore purely the change in the relative bend:
+    ///     phi2 = phi1 - bend  =&gt;  (phi2 - restPhi2) - dShoulder  ==  restBend - bend
+    /// Assigning (phi2 - restPhi2) here instead would double-count the shoulder.
+    /// </summary>
+    void WritePose(float yawDeg, float shoulderDeg, float bendDeg)
+    {
+        Quaternion qYaw, qUpper, qFore;
+        PoseToLocalRotations(yawDeg, shoulderDeg, bendDeg, out qYaw, out qUpper, out qFore);
+        yawBone.localRotation = qYaw;
+        upperArmBone.localRotation = qUpper;
+        foreArmBone.localRotation = qFore;
     }
 
     /// <summary>Clamp a servo angle and discard the velocity component that was pushing past the wall.</summary>

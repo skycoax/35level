@@ -1,4 +1,4 @@
-// =====================================================================================================
+﻿// =====================================================================================================
 //  RobotArmGripper.cs
 //  Hold-LMB, KINEMATIC pick / carry / release for the 3-DOF RobotArm rig, layered on top of
 //  RobotArmCursorIK WITHOUT modifying it (there is no IK_PATCH.md - none is needed, see section 1).
@@ -374,6 +374,35 @@ public class RobotArmGripper : MonoBehaviour
     public bool logCalibration = true;
     public bool drawGizmos = true;
 
+    // ------------------------------------------------------ externally animated jaw (clip input)
+    // One scalar is the whole jaw: the two fingers are always driven from a single close angle. An
+    // AnimationClip therefore needs ONE curve here rather than sixteen quaternion component curves
+    // bound to four finger bones. animJawOverride is not serialised - a scene must never load with
+    // the jaw frozen out of the state machine's hands.
+    [Header("Animated jaw (driven by an AnimationClip - see RobotArmCameraDock)")]
+    [Tooltip("0 = fully open, 1 = fully closed. Only read while a clip is driving the gripper.")]
+    [Range(0f, 1f)] public float animJaw01;
+    [System.NonSerialized] public bool animJawOverride;
+
+    /// <summary>
+    /// Stands the state machine down without disabling the component. Disabling would release
+    /// whatever is held and snap the fingers back to rest, which is the opposite of what a camera
+    /// transition wants: the anchor keeps running underneath this so a carried prop still rides the
+    /// arm through the whole move.
+    /// </summary>
+    [System.NonSerialized] public bool suspended;
+
+    /// <summary>
+    /// Replaces the camera-through-cursor ray as the source of the aim point. Only the XZ of this
+    /// transform is read; the height stays the state machine's business.
+    ///
+    /// This is what lets the gripper keep working while the camera is docked ON the arm. There the
+    /// cursor is locked and the camera rides the hand, so a screen ray would be both frozen and a
+    /// feedback loop; RobotArmCameraDock points this at the desk spot the turret is aiming at instead,
+    /// and every state below carries on exactly as it does with a mouse.
+    /// </summary>
+    [System.NonSerialized] public Transform cursorOverride;
+
     // ============================================================================ measured jaw model
     /// <summary>One driven finger. Everything in here is MEASURED at Awake.</summary>
     class Finger
@@ -449,6 +478,34 @@ public class RobotArmGripper : MonoBehaviour
     public float TipClearance { get { return _clearance; } }
     public Grabbable Held { get { return _held; } }
     public Grabbable Candidate { get { return _candidate; } }
+
+    /// <summary>Close angle per finger the animated jaw scalar asks for, degrees.</summary>
+    public float AnimatedJawAngle { get { return Mathf.Lerp(_thetaMin, _thetaMax, Mathf.Clamp01(animJaw01)); } }
+
+    /// <summary>
+    /// Re-seeds every frozen smoother from the live rig. Call it when 'suspended' is cleared: while
+    /// suspended the arm has been moved by something else, and resuming onto stale smoother state
+    /// steps the arm and the jaw by however far the world moved underneath them.
+    /// </summary>
+    public void ResyncToRig()
+    {
+        if (!_ready || ik == null) return;
+
+        Vector3 mid = JawMidpointWorld;
+        _aimPoint = new Vector3(mid.x, ik.deskHeight, mid.z);
+        _latchPoint = _aimPoint;
+        _cursorPoint = _aimPoint;
+        _aimVel = Vector3.zero;
+
+        _clearance = Mathf.Clamp(mid.y - ik.deskHeight, MinTipClearance, maxTipClearance);
+        _clearanceVel = 0f;
+
+        if (animJawOverride) { _close01 = Mathf.Clamp01(animJaw01); _closeVel = 0f; }
+
+        // The anchor's velocity estimate is differenced against last frame's pose. Across a suspend
+        // that pose is meaningless, and feeding it to a throw would fling the prop across the room.
+        _hasPrevAnchor = false;
+    }
     public bool IsHolding { get { return _held != null; } }
     /// <summary>True once the jaw has been measured and the machine is running.</summary>
     public bool IsReady { get { return _ready && !_failed; } }
@@ -969,7 +1026,7 @@ public class RobotArmGripper : MonoBehaviour
     // RobotArmCursorIK.LateUpdate IN THIS SAME FRAME.
     void Update()
     {
-        if (!ValidateForFrame()) return;
+        if (!ValidateForFrame() || suspended) return;
 
         float dt = Time.deltaTime;
         if (dt > maxDeltaTime) dt = maxDeltaTime;
@@ -1027,9 +1084,17 @@ public class RobotArmGripper : MonoBehaviour
         float dt = Time.deltaTime;
         if (dt > maxDeltaTime) dt = maxDeltaTime;
 
-        ApplyJawRaw(CloseAngleDegrees);   // rest * AngleAxis, always
-        UpdateAnchor(dt);                 // carries the held prop with THIS frame's arm pose
-        UpdateTipDrift(dt);
+        // The jaw comes from the clip while one owns it, and from the state machine otherwise.
+        ApplyJawRaw(animJawOverride ? AnimatedJawAngle : CloseAngleDegrees);
+
+        // The anchor runs even while suspended: a prop picked up before the camera transition began
+        // has to keep riding the arm through it, or it is left hanging in mid-air.
+        UpdateAnchor(dt);
+
+        // The drift compensator writes ik.tipClearance, which is the state machine's business. With
+        // the state machine stood down there is nothing for it to correct, and it would only leave a
+        // modified tipClearance behind for whatever resumes next.
+        if (!suspended) UpdateTipDrift(dt);
     }
 
     bool ValidateForFrame()
@@ -1075,10 +1140,12 @@ public class RobotArmGripper : MonoBehaviour
     {
         point = _aimPoint;
 
-        // An operator-supplied override still steers, exactly as it does on the bare IK.
-        if (_userOverride != null)
+        // A driver-supplied cursor wins: while the camera is docked the turret aims the arm and there
+        // is no screen cursor to read. Then an operator-supplied override, exactly as on the bare IK.
+        Transform src = (cursorOverride != null) ? cursorOverride : _userOverride;
+        if (src != null)
         {
-            Vector3 o = _userOverride.position;
+            Vector3 o = src.position;
             if (!IsFinite(o)) return false;
             point = new Vector3(o.x, ik.deskHeight, o.z);
             return true;
