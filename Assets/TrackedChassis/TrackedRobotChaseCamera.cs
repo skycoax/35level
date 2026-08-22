@@ -1,37 +1,54 @@
 // =====================================================================================================
 //  TrackedRobotChaseCamera.cs
-//  Third-person chase camera for the tracked robot. Unity 6000.5 / URP / NEW INPUT SYSTEM ONLY.
+//  Fixed third-person chase camera for the tracked robot. Unity 6000.5 / URP.
 //
-//  THIS IS THE THIRD CLAIMANT ON ONE CAMERA
-//  ----------------------------------------
-//  The scene has exactly one camera, 'Main Camera'. Two components already want it: it sits free at the
-//  desk, and RobotArmCameraDock flies it onto the arm and holds it there as a turret. This adds a third
-//  mode. Rather than teach the dock about driving - which would mean touching a component tuned to
-//  0.0000 docking accuracy - this component takes the camera ONLY while Active is true, and hands back
-//  exactly the pose and parent it found. Whoever arbitrates is responsible for never raising Active
-//  while the dock owns the camera; see RobotDriveMode.
+//  THE CAMERA DOES NOT TAKE THE MOUSE
+//  ----------------------------------
+//  This is the whole design, and it is a correction of an earlier version that got it wrong. There is
+//  exactly one mouse, and the arm already owns it: RobotArmCursorIK casts a screen ray through
+//  Mouse.current.position and drives the fingertips to where it lands. A camera that also reads the
+//  mouse does not "share" it - it fights it, and worse, an orbit camera normally locks the cursor,
+//  which pins Mouse.current.position to the centre of the screen and makes the arm silently track the
+//  middle of the view forever.
 //
-//  WHY LateUpdate, AND WHY ORDER 200
-//  ---------------------------------
-//  The chassis moves in Update at -200 and the arm IK poses its bones in LateUpdate at 0. A camera that
-//  reads the robot pose before either has run lags a frame, and on a vehicle that yaws at 100 deg/s a
-//  frame of lag is a visible swim. Order 200 puts this after the gripper (100), and writing in
-//  LateUpdate puts it after the IK LateUpdate, so everything it reads is final for the frame.
+//  So this camera has no orbit, no mouse input and no cursor lock. It sits behind the hull at a fixed
+//  bearing and a fixed pitch and follows. WASD drives the machine, the mouse works the arm, and the two
+//  never touch. Every remaining moving part here is about keeping the shot readable while that happens:
+//  smoothing, obstacle pull-in, and two floors that stop the camera dropping under a robot that can now
+//  fall.
 //
-//  YAW IS AN OFFSET, NOT AN ABSOLUTE
-//  ---------------------------------
-//  The camera orbit angle is stored RELATIVE to the chassis forward. Storing it in world space and
-//  re-deriving it every frame is the classic way to get a camera that slowly unwinds while you turn:
-//  the vehicle yaws, the stored world angle no longer means what it meant, and the correction fights
-//  the mouse. As an offset it is invariant under the vehicle turning, so the camera rides around with
-//  the hull for free and the optional recentre is a deliberate pull toward zero rather than a fight.
+//  ORDER -190: THE CAMERA MOVES BEFORE THE ARM, NOT AFTER IT
+//  ---------------------------------------------------------
+//  This is a correction of an earlier version that ran at 200, after the arm, and it is the whole reason
+//  the arm appeared to be aiming through "the old camera".
+//
+//  The dependency chain in one frame is: the hull moves, the camera follows the hull, the arm casts a
+//  screen ray THROUGH that camera. Running the camera last inverts the last two links - the IK reads
+//  Camera.main while it still holds the pose written on the PREVIOUS frame, so the ray it casts comes
+//  from where the camera used to be. Parked, that is invisible. Turning at 100 deg/s it is about 1.7 deg
+//  of error at 60 fps, and it shows up as the fingertip sitting slightly off the cursor and lagging the
+//  turn - which reads as a broken solver rather than a stale viewpoint.
+//
+//  So: motor at -200 moves the hull in Update, this runs at -190 in LateUpdate and moves the camera off
+//  that final hull pose, and the IK at 0 then casts through a camera that is already correct for this
+//  frame. The gripper at 100 gets the same fresh camera for its own cursor plane.
+//
+//  Note this camera follows the HULL only, never the arm - which is exactly what lets it run this early.
+//  RobotArmCameraDock cannot do the same: its socket rides a bone, so it genuinely has to wait for the
+//  IK. The two are never active at the same time.
+//
+//  IT IS THE THIRD CLAIMANT ON ONE CAMERA
+//  --------------------------------------
+//  The scene has one camera, 'Main Camera'. It sits free at the desk, RobotArmCameraDock flies it onto
+//  the arm on F, and this takes it while driving. Rather than teach the dock about driving - it is tuned
+//  to 0.0000 docking accuracy - this takes the camera ONLY while Active is true and hands back exactly
+//  the pose and parent it found. RobotDriveMode is what guarantees the two are never both raised.
 // =====================================================================================================
 
 using UnityEngine;
-using UnityEngine.InputSystem;
 
 [DisallowMultipleComponent]
-[DefaultExecutionOrder(200)]   // after RobotArmGripper (100); writes in LateUpdate, after the IK
+[DefaultExecutionOrder(-190)]  // after the motor (-200), BEFORE the arm IK (0) - see header
 public class TrackedRobotChaseCamera : MonoBehaviour
 {
     // ------------------------------------------------------------------ wiring
@@ -43,7 +60,7 @@ public class TrackedRobotChaseCamera : MonoBehaviour
     [Tooltip("What to follow. Left empty, this transform is used.")]
     public Transform follow;
 
-    [Tooltip("Optional motor, used only to recentre the camera behind the hull while driving forward.")]
+    [Tooltip("Optional. Only used to ease the camera back a little at speed.")]
     public TrackedChassisMotor motor;
 
     [Tooltip("While false the camera is not touched at all. Raising it captures the current camera " +
@@ -52,38 +69,43 @@ public class TrackedRobotChaseCamera : MonoBehaviour
 
     // ------------------------------------------------------------------ framing
 
-    [Header("Framing")]
+    [Header("Framing (fixed - no mouse input, the arm owns the mouse)")]
     [Tooltip("Pivot height above the follow origin, metres. Aim for the top of the hull, not the floor.")]
     public float pivotHeight = 0.85f;
-    [Tooltip("Metres back from the pivot at rest.")]
+    [Tooltip("Metres back from the pivot.")]
     public float distance = 3.2f;
-    [Tooltip("Sideways offset, metres. A small positive value keeps the arm off the screen centre.")]
+    [Tooltip("Downward tilt in degrees. Positive looks down at the robot - which is what keeps the deck, " +
+             "and therefore the arm's whole working plane, inside the frame and mouse-reachable.")]
+    [Range(0f, 80f)] public float pitch = 20f;
+    [Tooltip("Sideways offset, metres. A small value keeps the arm off the exact screen centre.")]
     public float shoulderOffset = 0.25f;
     [Tooltip("Extra metres the camera looks above the pivot.")]
     public float lookHeight = 0.15f;
 
-    [Header("Orbit")]
-    public float mouseSensitivity = 0.14f;
-    public bool invertY = false;
-    [Range(-89f, 0f)] public float pitchMin = -25f;
-    [Range(0f, 89f)] public float pitchMax = 65f;
-    public float startPitch = 18f;
-    [Tooltip("Lock and hide the hardware cursor while this camera is active.")]
-    public bool lockCursor = true;
+    [Tooltip("Extra metres of pull-back at top speed, so fast driving shows more of what is coming.")]
+    public float speedPullBack = 0.6f;
 
-    [Header("Recentre")]
-    [Tooltip("Pull the orbit back behind the hull while driving. 0 disables it.")]
-    public float recentreSpeed = 2.2f;
-    [Tooltip("Seconds of no mouse movement before recentring starts.")]
-    public float recentreDelay = 1.2f;
-    [Tooltip("Do not recentre below this speed, so a parked robot can be looked around freely.")]
-    public float recentreMinSpeed = 0.15f;
+    [Header("Auto framing")]
+    [Tooltip("Derive the distance and pivot height from the robot's MEASURED size instead of the " +
+             "absolute metres above. Those metres were computed for a 1.30 m hull; drop the same prefab " +
+             "into a scene at scale 0.373 and the machine is 0.49 m long while the camera still sits " +
+             "3.1 m away - six body lengths back. Measuring makes the shot independent of scale.")]
+    public bool autoFrame = true;
+    [Tooltip("Distance as a multiple of the robot's bounding radius. THIS is the zoom knob: lower is closer.")]
+    public float distanceInRadii = 2.2f;
+    [Tooltip("Pivot height as a fraction of the robot's total height.")]
+    public float pivotHeightFraction = 0.95f;
+    [Tooltip("Re-measure every time the camera engages. Needed because the arm is bolted on at runtime " +
+             "and roughly doubles the silhouette when it arrives.")]
+    public bool remeasureOnEngage = true;
 
     [Header("Smoothing")]
-    [Tooltip("Seconds for the pivot to catch up. Small values feel rigid, large values feel floaty.")]
+    [Tooltip("Seconds for the pivot to catch up. Small feels rigid, large feels floaty.")]
     public float positionSmoothTime = 0.10f;
-    [Tooltip("Seconds for the orbit angles to catch up.")]
-    public float rotationSmoothTime = 0.05f;
+    [Tooltip("Seconds for the camera bearing to catch up with the hull as it turns. This is the ONLY " +
+             "rotational freedom left: the camera trails the yaw slightly instead of being welded to it, " +
+             "which is what stops a turn on the spot from feeling like the whole room spins.")]
+    public float bearingSmoothTime = 0.14f;
 
     [Header("Obstacle pull-in")]
     public bool avoidObstacles = true;
@@ -96,6 +118,13 @@ public class TrackedRobotChaseCamera : MonoBehaviour
              "instant on purpose - easing into a wall shows the inside of it.")]
     public float returnSpeed = 4f;
 
+    [Header("Keep above")]
+    [Tooltip("Hard floor relative to the pivot. This is what holds the shot while the robot is FALLING: " +
+             "the hull drops away underneath and without this the camera follows it straight down.")]
+    public float minHeightAbovePivot = -0.10f;
+    [Tooltip("Extra metres of clearance kept above whatever solid surface is under the camera.")]
+    public float floorClearance = 0.25f;
+
     // ------------------------------------------------------------------ state
 
     public bool IsActive { get { return _engaged; } }
@@ -106,14 +135,49 @@ public class TrackedRobotChaseCamera : MonoBehaviour
     Quaternion _homeLocalRot;
     bool _engaged;
 
-    float _yawOffset;          // degrees, RELATIVE to the follow forward
-    float _pitch;
-    float _yawVel, _pitchVel;
-    float _smoothYaw, _smoothPitch;
+    float _bearing, _bearingVel;      // world yaw the camera sits behind, degrees
     Vector3 _pivot, _pivotVel;
     float _curDistance;
-    float _idleTime;
-    bool _cursorWasLocked;
+
+    // effective framing: the authored values when autoFrame is off, the measured ones when it is on.
+    // Kept separate rather than written back over the serialised fields, so the inspector keeps showing
+    // what was authored instead of silently filling up with numbers nobody typed.
+    float _effDistance, _effPivotHeight, _effMinDistance;
+    float _radius;
+
+    /// <summary>Bounding radius of everything under follow, world metres. 0 until measured.</summary>
+    public float FramedRadius { get { return _radius; } }
+
+    /// <summary>
+    /// Measures the whole robot - hull AND whatever is mounted on it - and derives the framing from it.
+    /// Renderer bounds are world-space, so this is already scale-correct with no reference to localScale
+    /// anywhere: a robot at 0.373 measures 0.373 as big, and the camera moves in by the same factor.
+    /// </summary>
+    public void MeasureFraming()
+    {
+        _effDistance = distance;
+        _effPivotHeight = pivotHeight;
+        _effMinDistance = minDistance;
+
+        Transform f = follow != null ? follow : transform;
+        Bounds b = new Bounds();
+        bool first = true;
+        foreach (Renderer r in f.GetComponentsInChildren<Renderer>(true))
+        {
+            if (!r.enabled) continue;
+            if (first) { b = r.bounds; first = false; } else b.Encapsulate(r.bounds);
+        }
+        if (first) return;                                   // nothing visible yet: keep the authored values
+
+        _radius = Mathf.Max(b.extents.x, Mathf.Max(b.extents.y, b.extents.z));
+        if (_radius < 1e-4f) return;
+
+        if (!autoFrame) return;
+
+        _effDistance = _radius * distanceInRadii;
+        _effPivotHeight = b.size.y * pivotHeightFraction;
+        _effMinDistance = _radius * 0.75f;
+    }
 
     void Reset()
     {
@@ -125,9 +189,8 @@ public class TrackedRobotChaseCamera : MonoBehaviour
     {
         if (follow == null) follow = transform;
         if (motor == null) motor = GetComponent<TrackedChassisMotor>();
-        _pitch = Mathf.Clamp(startPitch, pitchMin, pitchMax);
-        _smoothPitch = _pitch;
-        _curDistance = distance;
+        MeasureFraming();
+        _curDistance = _effDistance;
     }
 
     void OnDisable() { if (_engaged) Release(); }
@@ -144,24 +207,19 @@ public class TrackedRobotChaseCamera : MonoBehaviour
         _homeLocalPos = _camXf.localPosition;
         _homeLocalRot = _camXf.localRotation;
 
-        // start behind the hull, at the authored pitch, with the pivot already in place: engaging
-        // should not produce a swoop from wherever the previous owner left the camera.
-        _yawOffset = 0f;
-        _smoothYaw = 0f;
-        _pitch = Mathf.Clamp(startPitch, pitchMin, pitchMax);
-        _smoothPitch = _pitch;
+        // Re-measure here, not just in Awake: the arm is bolted on at runtime and roughly doubles the
+        // silhouette, so framing captured before the assembly would leave the camera set for a bare hull.
+        if (remeasureOnEngage) MeasureFraming();
+
+        // Start already framed, not swooping in from wherever the previous owner left the camera.
+        _bearing = follow.eulerAngles.y;
+        _bearingVel = 0f;
         _pivot = Pivot();
         _pivotVel = Vector3.zero;
-        _curDistance = distance;
-        _idleTime = 0f;
+        _curDistance = _effDistance;
 
-        if (lockCursor)
-        {
-            _cursorWasLocked = Cursor.lockState == CursorLockMode.Locked;
-            Cursor.lockState = CursorLockMode.Locked;
-            Cursor.visible = false;
-        }
-
+        // The cursor is deliberately NOT locked. RobotArmCursorIK needs a real Mouse.current.position;
+        // locking it pins that to the screen centre and the arm tracks the middle of the view.
         _engaged = true;
     }
 
@@ -172,11 +230,6 @@ public class TrackedRobotChaseCamera : MonoBehaviour
             _camXf.SetParent(_homeParent, false);
             _camXf.localPosition = _homeLocalPos;
             _camXf.localRotation = _homeLocalRot;
-        }
-        if (lockCursor && !_cursorWasLocked)
-        {
-            Cursor.lockState = CursorLockMode.None;
-            Cursor.visible = true;
         }
         _engaged = false;
         _camXf = null;
@@ -193,11 +246,10 @@ public class TrackedRobotChaseCamera : MonoBehaviour
         float dt = Time.deltaTime;
         if (dt <= 0f) return;
 
-        ReadMouse(dt);
-
-        // ---- orbit angles ----
-        _smoothYaw = Mathf.SmoothDampAngle(_smoothYaw, _yawOffset, ref _yawVel, rotationSmoothTime);
-        _smoothPitch = Mathf.SmoothDampAngle(_smoothPitch, _pitch, ref _pitchVel, rotationSmoothTime);
+        // ---- bearing: trail the hull yaw, never lead it ----
+        _bearing = bearingSmoothTime <= 0f
+            ? follow.eulerAngles.y
+            : Mathf.SmoothDampAngle(_bearing, follow.eulerAngles.y, ref _bearingVel, bearingSmoothTime);
 
         // ---- pivot ----
         Vector3 wantPivot = Pivot();
@@ -206,56 +258,62 @@ public class TrackedRobotChaseCamera : MonoBehaviour
             : Vector3.SmoothDamp(_pivot, wantPivot, ref _pivotVel, positionSmoothTime);
 
         // ---- desired camera pose ----
-        Quaternion orbit = follow.rotation * Quaternion.Euler(_smoothPitch, _smoothYaw, 0f);
+        // Every offset below is authored in metres for a robot of a given size. Multiplying them by the
+        // measured radius is what keeps the shot identical whatever scale the prefab was dropped in at.
+        float k = autoFrame && _radius > 1e-4f ? _radius : 1f;
+
+        Quaternion orbit = Quaternion.Euler(pitch, _bearing, 0f);
         Vector3 back = orbit * Vector3.back;
         Vector3 side = orbit * Vector3.right;
-        Vector3 anchor = _pivot + side * shoulderOffset;
+        Vector3 anchor = _pivot + side * (shoulderOffset * k);
 
-        float want = distance;
+        float want = _effDistance;
+        if (motor != null && speedPullBack != 0f && motor.maxSpeed > 1e-4f)
+            want += speedPullBack * k * Mathf.Clamp01(Mathf.Abs(motor.Speed) / motor.maxSpeed);
+
         if (avoidObstacles)
         {
             RaycastHit hit;
-            if (Physics.SphereCast(anchor, probeRadius, back, out hit, distance,
+            if (Physics.SphereCast(anchor, probeRadius * k, back, out hit, want,
                                    obstacleMask, QueryTriggerInteraction.Ignore)
                 && !hit.collider.transform.IsChildOf(follow))
             {
-                want = Mathf.Max(minDistance, hit.distance);
+                want = Mathf.Max(_effMinDistance, hit.distance);
             }
         }
         // snap in, ease out
         _curDistance = want < _curDistance ? want : Mathf.MoveTowards(_curDistance, want, returnSpeed * dt);
 
         Vector3 pos = anchor + back * _curDistance;
-        Vector3 look = _pivot + Vector3.up * lookHeight;
 
+        // ---- keep the camera above -----------------------------------------------------------------
+        // Two floors, because they fail differently. The pivot-relative one holds the framing while the
+        // robot is FALLING. The world one holds it above whatever it is flying over. Both run AFTER the
+        // obstacle pull-in: pull-in may have dragged the camera down the arc, and a floor that runs
+        // before it is a floor that does nothing.
+        float pivotFloor = _pivot.y + minHeightAbovePivot * k;
+        if (pos.y < pivotFloor) pos.y = pivotFloor;
+
+        float clearance = floorClearance * k;
+        if (avoidObstacles && clearance > 0f)
+        {
+            RaycastHit fh;
+            if (Physics.Raycast(pos + Vector3.up * 0.05f, Vector3.down, out fh, clearance + 0.05f,
+                                obstacleMask, QueryTriggerInteraction.Ignore)
+                && !fh.collider.transform.IsChildOf(follow))
+            {
+                float worldFloor = fh.point.y + clearance;
+                if (pos.y < worldFloor) pos.y = worldFloor;
+            }
+        }
+
+        Vector3 look = _pivot + Vector3.up * (lookHeight * k);
         _camXf.SetPositionAndRotation(pos, Quaternion.LookRotation(look - pos, Vector3.up));
     }
 
     Vector3 Pivot()
     {
-        return follow.position + Vector3.up * pivotHeight;
-    }
-
-    void ReadMouse(float dt)
-    {
-        Mouse m = Mouse.current;
-        Vector2 d = m != null ? m.delta.ReadValue() : Vector2.zero;
-
-        if (d.sqrMagnitude > 1e-6f)
-        {
-            _yawOffset = Mathf.Repeat(_yawOffset + d.x * mouseSensitivity + 180f, 360f) - 180f;
-            _pitch = Mathf.Clamp(_pitch + (invertY ? d.y : -d.y) * mouseSensitivity, pitchMin, pitchMax);
-            _idleTime = 0f;
-            return;
-        }
-
-        _idleTime += dt;
-        if (recentreSpeed <= 0f || _idleTime < recentreDelay) return;
-        if (motor == null || Mathf.Abs(motor.Speed) < recentreMinSpeed) return;
-
-        // Driving backwards, sitting behind the hull is the wrong place to be - swing to the front.
-        float goal = motor.Speed >= 0f ? 0f : 180f;
-        _yawOffset = Mathf.MoveTowardsAngle(_yawOffset, goal, recentreSpeed * 60f * dt);
+        return follow.position + Vector3.up * (_effPivotHeight > 0f ? _effPivotHeight : pivotHeight);
     }
 
     // ------------------------------------------------------------------ gizmos
@@ -264,8 +322,12 @@ public class TrackedRobotChaseCamera : MonoBehaviour
     {
         Transform f = follow != null ? follow : transform;
         Vector3 p = f.position + Vector3.up * pivotHeight;
+        Quaternion orbit = Quaternion.Euler(pitch, f.eulerAngles.y, 0f);
+        Vector3 c = p + orbit * Vector3.right * shoulderOffset + orbit * Vector3.back * distance;
+
         Gizmos.color = new Color(0.4f, 0.9f, 1f, 0.9f);
         Gizmos.DrawWireSphere(p, 0.08f);
-        Gizmos.DrawLine(p, p - f.forward * distance + Vector3.up * (distance * Mathf.Sin(startPitch * Mathf.Deg2Rad)));
+        Gizmos.DrawWireSphere(c, 0.10f);
+        Gizmos.DrawLine(c, p + Vector3.up * lookHeight);
     }
 }

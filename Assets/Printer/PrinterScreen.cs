@@ -113,26 +113,33 @@ public class PrinterScreen : MonoBehaviour
     // ========================================================================================== setup
     void Reset()
     {
-        AutoResolve();
+        ResolveLocal();
     }
 
     void OnValidate()
     {
-        AutoResolve();
+        // LOCAL references only. Unity forbids scene-wide object searches while it is serialising, and
+        // OnValidate runs inside that window on domain reload and on prefab import.
+        ResolveLocal();
     }
 
-    void AutoResolve()
+    void ResolveLocal()
     {
         if (surface == null) surface = GetComponent<Renderer>();
-        if (machine == null) machine = FindFirstObjectByType<Printer3DMachine>();
+    }
+
+    void ResolveScene()
+    {
+        ResolveLocal();
+        if (machine == null) machine = FindAnyObjectByType<Printer3DMachine>();
         if (filament == null && machine != null) filament = machine.filament;
-        if (filament == null) filament = FindFirstObjectByType<PrinterFilament>();
-        if (intake == null) intake = FindFirstObjectByType<PrinterIntake>();
+        if (filament == null) filament = FindAnyObjectByType<PrinterFilament>();
+        if (intake == null) intake = FindAnyObjectByType<PrinterIntake>();
     }
 
     void OnEnable()
     {
-        AutoResolve();
+        ResolveScene();
         if (!Application.isPlaying) return;
 
         _w = Mathf.Clamp(textureWidth, 128, 1024);
@@ -198,18 +205,23 @@ public class PrinterScreen : MonoBehaviour
             return;
         }
 
-        // --- layout rails, all derived from the texture size so a resolution change still lays out
+        // --- layout rails, derived BOTTOM-UP from the texture height. The prompt block is the one
+        //     thing that must never be clipped, so it is placed first against the inner edge and
+        //     everything above it takes what is left. Laying out top-down instead is how the second
+        //     prompt line ends up drawn over the bezel at any height but the one it was tuned at.
+        int line = PrinterGlyphs.Height * 2;        // one line of scale-2 text
         int left = 12;
         int right = _w - 12;
-        int titleY = 14;
-        int ruleA = 34;
-        int wireTop = 40;
-        int wireBottom = _h - 92;
-        int ruleB = wireBottom + 6;
-        int infoY = ruleB + 8;
-        int stockY = infoY + 20;
-        int ruleC = stockY + 14;
-        int promptY = ruleC + 8;
+
+        int promptY = _h - 12 - (line * 2 + 4 + 6);
+        int ruleC = promptY - 6;
+        int stockY = ruleC - 24;
+        int infoY = stockY - line - 4;
+        int ruleB = infoY - 6;
+        int wireBottom = ruleB - 4;
+        int titleY = 11;
+        int ruleA = titleY + line + 5;
+        int wireTop = ruleA + 5;
 
         DrawTitle(titleY);
         HLine(left, right, ruleA, colourDim);
@@ -376,11 +388,12 @@ public class PrinterScreen : MonoBehaviour
         TextCentred(y, "PRESS [SELECT] TO", 2, colourNormal);
         TextCentred(y + 18, "START PRINTING", 2, Blink(1.2f) ? colourBright : colourNormal);
 
+        // The Select key's dwell, as an underline. Four texels tall and hard against the bottom rail:
+        // there is exactly that much room left below two lines of scale-2 text.
         if (sel > 0.001f)
         {
             int barW = right - left;
-            Frame(left, y + 36, barW, 6, 1, colourDim);
-            FillRect(left + 1, y + 37, Mathf.RoundToInt((barW - 2) * sel), 4, colourBright);
+            FillRect(left, y + 38, Mathf.RoundToInt(barW * sel), 4, colourBright);
         }
     }
 
@@ -396,12 +409,12 @@ public class PrinterScreen : MonoBehaviour
         string pct = Mathf.RoundToInt(t * 100f) + "%";
         Text(right - PrinterGlyphs.MeasureWidth(pct, 2), y, pct, 2, colourBright);
 
-        int barY = y + 18;
+        int barY = y + 16;
         int barW = right - left;
-        Frame(left, barY, barW, 12, 1, colourNormal);
+        Frame(left, barY, barW, 10, 1, colourNormal);
 
         int fill = Mathf.RoundToInt((barW - 4) * Mathf.Clamp01(t));
-        if (fill > 0) FillRect(left + 2, barY + 2, fill, 8, warm ? colourWarn : colourBright);
+        if (fill > 0) FillRect(left + 2, barY + 2, fill, 6, warm ? colourWarn : colourBright);
 
         // A moving hatch inside the unfilled part, so a slow print never looks frozen.
         int hatchStart = left + 2 + fill;
@@ -410,11 +423,11 @@ public class PrinterScreen : MonoBehaviour
         for (int x = hatchStart; x < hatchEnd; x++)
         {
             if (((x + phase) % 6) != 0) continue;
-            VLine(x, barY + 2, barY + 10, colourDim);
+            VLine(x, barY + 2, barY + 8, colourDim);
         }
 
         int secs = Mathf.CeilToInt(machine.SecondsRemaining);
-        TextCentred(barY + 16, secs + "S REMAINING", 2, colourDim);
+        TextCentred(barY + 13, secs + "S REMAINING", 2, colourDim);
     }
 
     // ====================================================================================== wireframe

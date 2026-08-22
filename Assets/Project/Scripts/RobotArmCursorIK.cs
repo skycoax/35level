@@ -241,6 +241,13 @@ public class RobotArmCursorIK : MonoBehaviour
         AnalyticDeskPlane = 0,
         /// <summary>One non-allocating Physics.Raycast against colliderMask, with the plane as fallback.</summary>
         Collider = 1,
+        /// <summary>
+        /// No work plane at all: the surface under the cursor IS the work height, resolved every frame
+        /// by a raycast, and the whole rig - aim height, target floor, solver guard, gripper - follows
+        /// it. Aim at the desk and the datum is the desk; aim at the floor and it is the floor.
+        /// Falls back to the analytic plane only when the ray hits nothing at all.
+        /// </summary>
+        SurfaceUnderCursor = 2,
     }
 
     public enum OutOfReachMode
@@ -285,7 +292,27 @@ public class RobotArmCursorIK : MonoBehaviour
     [Tooltip("Uncheck to freeze the arm on its last target.")]
     public bool followCursor = true;
 
-    [Tooltip("World Y of the desk surface. Measured on this scene: 0.750.")]
+    // ----------------------------------------------------------------- mobile base (added, opt-in)
+    // The three desk numbers below describe the WORK VOLUME, and they were written as absolute world
+    // coordinates because the arm was bolted to a table. Once the arm rides a tracked chassis that is
+    // no longer true: the volume has to travel with the machine.
+    //
+    // baseSpace is the whole of that change. Leave it NULL and every expression below is arithmetically
+    // identical to what it was - the tuned desk setup and the baked dock clips are untouched, bit for
+    // bit. Set it and deskHeight becomes a height ABOVE that transform and deskMinXZ/deskMaxXZ become a
+    // rectangle in ITS frame, so the volume yaws and travels with the hull.
+    //
+    // SCALE IS IGNORED ON PURPOSE. Only baseSpace's POSITION and ROTATION are read - see BaseToLocal /
+    // BaseToWorld. The desk numbers are authored in metres and stay metres however the base is scaled,
+    // so anchoring to a chassis someone dropped into the scene at 0.373 changes where the work volume
+    // is, never how big it is.
+    [Tooltip("Optional. NULL = the desk numbers below are absolute world coordinates, exactly as before. " +
+             "Set it to the chassis arm mount and they become relative to it, so the work volume travels " +
+             "and yaws with a moving base. The base's scale is ignored - the numbers stay metres.")]
+    public Transform baseSpace;
+
+    [Tooltip("Desk surface height. World Y while baseSpace is empty; height above baseSpace when it is " +
+             "set. Measured on this scene: 0.750.")]
     public float deskHeight = 0.750f;
     [Tooltip("How far above the desk the fingertip aims. The cursor ray is intersected at exactly this " +
              "same height, so there is no parallax between the point under the cursor and the point " +
@@ -300,6 +327,24 @@ public class RobotArmCursorIK : MonoBehaviour
     [Tooltip("Collider mode only. Keep the stray props (Workbench/Mouse/Body has a SphereCollider) out " +
              "of this mask or the target will jump.")]
     public LayerMask colliderMask = ~0;
+
+    [Tooltip("SurfaceUnderCursor only. Metres per second the work height eases onto a new surface. " +
+             "Crossing the edge of the desk is a step of the whole desk height, and taken instantly it " +
+             "snaps the arm; this is what turns that step into a slide. 0 disables the easing.")]
+    public float surfaceFollowSpeed = 2.5f;
+    [Tooltip("SurfaceUnderCursor only. Skip the robot's own colliders, so the arm cannot take its own " +
+             "chassis as the surface it is working over.")]
+    public bool ignoreOwnHierarchy = true;
+    [Tooltip("SurfaceUnderCursor only. Skip anything carrying a Grabbable. Those are objects to pick up, " +
+             "not floor to work on - see the comment in ResolveSurfaceHeight for why this matters.")]
+    public bool ignoreGrabbablesAsSurface = true;
+    [Tooltip("SurfaceUnderCursor only. Refuse a surface the shoulder cannot see in a straight line. " +
+             "This is what stops the arm reaching THROUGH a tabletop it is standing beside - the rig " +
+             "has no colliders of its own, so nothing else would.")]
+    public bool requireLineOfSight = true;
+    [Tooltip("Stop the line-of-sight probe this far short of the target, so the surface the target sits " +
+             "ON is not counted as the thing blocking it.")]
+    public float lineOfSightSkin = 0.03f;
     public float maxRayDistance = 50f;
     [Tooltip("How an unreachable cursor is handled. Only the DISTANCE is clamped either way; the " +
              "direction always comes from the true target, so the arm straightens and keeps pointing.")]
@@ -580,8 +625,162 @@ public class RobotArmCursorIK : MonoBehaviour
         return ShoulderWorld + f * r + Vector3.up * h + n * _tipLateral;
     }
 
+    /// <summary>
+    /// World Y of the work surface. THE datum: the aim plane, the target floor, the solver's floor
+    /// guard, the gizmos and the whole of RobotArmGripper are all measured off this one number, so
+    /// making it follow the base here fixes every one of them at once.
+    /// With baseSpace empty this is deskHeight verbatim, which is what it always was.
+    /// </summary>
+    public float WorkPlaneY
+    {
+        get
+        {
+            // SurfaceUnderCursor replaces the constant with whatever is actually under the cursor. It
+            // stays ONE datum - that is the whole reason this property exists and why the gripper needs
+            // no changes to follow it - it just stops being a constant.
+            if (targetMode == TargetMode.SurfaceUnderCursor && _hasSurfaceY) return _surfaceY;
+            return (baseSpace != null ? baseSpace.position.y : 0f) + deskHeight;
+        }
+    }
+
+    /// <summary>Height of the surface the cursor is currently over, world Y. Only meaningful in
+    /// SurfaceUnderCursor mode; false means nothing was under the cursor and the plane is in use.</summary>
+    public bool HasSurface { get { return _hasSurfaceY; } }
+
+    Vector3 _surfacePoint;
+    float _surfaceY;
+    bool _hasSurfaceY;
+    // RaycastNonAlloc does not sort and silently TRUNCATES at the buffer size, so a buffer that is too
+    // small can drop the nearest hit and hand the arm a surface behind the one it is pointing at. The
+    // ray crosses a whole room - desk, props, floor, two walls - so 16 rather than a tight guess.
+    readonly RaycastHit[] _surfaceHits = new RaycastHit[16];
+
+    /// <summary>
+    /// Finds the surface under the cursor and makes ITS height the work datum for this frame.
+    ///
+    /// This is what replaces the invisible tabletop. The old datum was a constant, so the whole rig -
+    /// aim plane, target floor, solver floor guard, and every one of the gripper's nineteen reads - was
+    /// pinned to one horizontal sheet at one height, which is exactly the "panel over the table" the arm
+    /// could never leave. Resolving it per frame keeps the single-datum discipline (nothing downstream
+    /// changes at all) and just stops the datum being constant.
+    ///
+    /// Two deliberate choices. The height EASES rather than snaps: the edge of a desk is a step of the
+    /// whole desk height, and taken in one frame the entire arm jumps. And a miss HOLDS the last height
+    /// instead of reverting to the plane, because the cursor crossing a gap in the geometry should not
+    /// yank the workspace back to the chassis deck.
+    /// </summary>
+    void ResolveSurfaceHeight()
+    {
+        Camera cam = targetCamera;
+        if (cam == null || !cam.isActiveAndEnabled) { cam = Camera.main; targetCamera = cam; }
+        if (cam == null) return;
+
+        Mouse mouse = Mouse.current;
+        if (mouse == null) return;
+
+        // A locked cursor pins mouse.position to the screen centre. Deriving a work height from that
+        // would quietly retarget the entire rig at whatever the middle of the view happens to be.
+        if (Cursor.lockState == CursorLockMode.Locked) return;
+
+        Vector2 screen = mouse.position.ReadValue();
+        if (!Finite(screen.x) || !Finite(screen.y)) return;
+
+        Ray ray = cam.ScreenPointToRay(new Vector3(screen.x, screen.y, 0f));
+
+        // NonAlloc and nearest-first by hand: a single Physics.Raycast would return the robot's own hull
+        // whenever the view looks across it, and the arm would take its own chassis as the work surface.
+        int n = Physics.RaycastNonAlloc(ray, _surfaceHits, maxRayDistance, colliderMask,
+                                        QueryTriggerInteraction.Ignore);
+        Transform self = baseSpace != null ? baseSpace.root : transform;
+        float best = float.MaxValue;
+        bool found = false;
+        Vector3 point = Vector3.zero;
+
+        for (int i = 0; i < n; i++)
+        {
+            Collider c = _surfaceHits[i].collider;
+            if (c == null) continue;
+            if (ignoreOwnHierarchy && self != null && c.transform.IsChildOf(self)) continue;
+
+            // A Grabbable is CARGO, not floor. Letting a mug become the work surface raises the datum by
+            // the height of the mug, which lifts the gripper's whole search sphere above the very object
+            // the player is pointing at - you could never pick anything up, and the arm would look like
+            // it was refusing to descend. You work ON a surface and you pick UP objects; this is the line
+            // between the two.
+            if (ignoreGrabbablesAsSurface && Grabbable.FromCollider(c) != null) continue;
+
+            if (_surfaceHits[i].distance >= best) continue;
+            best = _surfaceHits[i].distance;
+            point = _surfaceHits[i].point;
+            found = true;
+        }
+
+        if (!found) return;                       // hold the last height rather than snap to the plane
+
+        // LINE OF SIGHT FROM THE SHOULDER.
+        // The three driven bones carry no colliders - the solver is closed-form and nothing in it knows
+        // the world exists. Point the cursor at a tabletop while the robot is standing on the floor
+        // BESIDE that table and the solve is perfectly valid: the fingertip lands on the target and the
+        // forearm passes straight through the table to get there. That is what "the arm has no collider"
+        // looks like, and no amount of collider on the arm would fix it either - the solver would just
+        // keep producing the same pose. The fix has to be at the TARGET: refuse to accept a work surface
+        // the shoulder cannot reach in a straight line, and hold the last one that it could.
+        if (requireLineOfSight && _ready)
+        {
+            Vector3 s = ShoulderWorld;
+            Vector3 d = point - s;
+            float len = d.magnitude - Mathf.Max(0f, lineOfSightSkin);
+            if (len > 0.01f)
+            {
+                int m = Physics.RaycastNonAlloc(new Ray(s, d.normalized), _surfaceHits, len, colliderMask,
+                                                QueryTriggerInteraction.Ignore);
+                for (int i = 0; i < m; i++)
+                {
+                    Collider c = _surfaceHits[i].collider;
+                    if (c == null) continue;
+                    if (ignoreOwnHierarchy && self != null && c.transform.IsChildOf(self)) continue;
+                    if (ignoreGrabbablesAsSurface && Grabbable.FromCollider(c) != null) continue;
+                    return;                        // blocked: keep working where the arm actually can
+                }
+            }
+        }
+
+        _surfacePoint = point;
+        _surfaceY = (_hasSurfaceY && surfaceFollowSpeed > 0f)
+            ? Mathf.MoveTowards(_surfaceY, point.y, surfaceFollowSpeed * Time.deltaTime)
+            : point.y;
+        _hasSurfaceY = true;
+    }
+
     /// <summary>Aim height: the cursor ray is intersected here AND the fingertip is driven here.</summary>
-    float AimHeight { get { return deskHeight + tipClearance; } }
+    float AimHeight { get { return WorkPlaneY + tipClearance; } }
+
+    // -------------------------------------------------------------------- baseSpace, scale-free
+    // POSITION AND ROTATION ONLY, never TransformPoint/InverseTransformPoint.
+    //
+    // Those two apply lossyScale, which makes the work volume silently change SIZE whenever the thing
+    // it is anchored to is scaled - and a chassis prefab dropped into a scene at 0.373 is completely
+    // ordinary. The rectangle is authored in metres and must stay metres, so the only thing taken from
+    // baseSpace is where it is and which way it faces. That also removes what used to be a documented
+    // trap ("baseSpace must be unscaled"): a rule nobody can see being broken is a rule that gets broken.
+
+    Vector3 BaseToLocal(Vector3 world)
+    {
+        return Quaternion.Inverse(baseSpace.rotation) * (world - baseSpace.position);
+    }
+
+    Vector3 BaseToWorld(Vector3 local)
+    {
+        return baseSpace.position + baseSpace.rotation * local;
+    }
+
+    /// <summary>A corner of the work rectangle in world space, honouring baseSpace. Gizmos only.</summary>
+    Vector3 DeskCorner(float x, float z)
+    {
+        return baseSpace != null
+            ? BaseToWorld(new Vector3(x, deskHeight, z))
+            : new Vector3(x, deskHeight, z);
+    }
 
     // ========================================================================================= setup
     void Reset()
@@ -830,6 +1029,11 @@ public class RobotArmCursorIK : MonoBehaviour
     // ========================================================================== cursor -> world point
     void UpdateTargetFromCursor()
     {
+        // BEFORE the targetOverride branch on purpose. The gripper owns targetOverride whenever it is
+        // driving the arm, so anything resolved after this early return would never run in the one
+        // configuration that matters. The datum is not the target - it has to be current either way.
+        if (targetMode == TargetMode.SurfaceUnderCursor) ResolveSurfaceHeight();
+
         if (targetOverride != null)
         {
             Vector3 op = targetOverride.position;
@@ -840,11 +1044,12 @@ public class RobotArmCursorIK : MonoBehaviour
         }
 
         Camera cam = targetCamera;
-        if (cam == null)
+        if (cam == null || !cam.isActiveAndEnabled)
         {
             cam = Camera.main;                 // retry every frame: the camera may be spawned later,
             targetCamera = cam;                // untagged at Awake, or in an additively loaded scene
-        }
+        }                                      // ALSO re-resolved when the cached one is switched off,
+                                               // or the arm keeps ray-casting through a dead viewpoint.
         if (cam == null)
         {
             if (!_warnedNoCamera)
@@ -883,7 +1088,22 @@ public class RobotArmCursorIK : MonoBehaviour
         Vector3 point;
         bool hit;
 
-        if (targetMode == TargetMode.Collider)
+        if (targetMode == TargetMode.SurfaceUnderCursor)
+        {
+            // ResolveSurfaceHeight already cast this ray; reuse its result rather than cast twice.
+            // The eased _surfaceY is used instead of the raw hit height so the target and the datum
+            // agree - they are floored against each other one line below.
+            if (_hasSurfaceY)
+            {
+                point = new Vector3(_surfacePoint.x, _surfaceY, _surfacePoint.z);
+                hit = true;
+            }
+            else
+            {
+                hit = IntersectAimPlane(ray, out point);
+            }
+        }
+        else if (targetMode == TargetMode.Collider)
         {
             RaycastHit rh;   // struct out-param; ONE Raycast, never the allocating RaycastAll
             if (Physics.Raycast(ray, out rh, maxRayDistance, colliderMask, QueryTriggerInteraction.Ignore))
@@ -931,8 +1151,24 @@ public class RobotArmCursorIK : MonoBehaviour
     {
         if (clampToDeskBounds)
         {
-            p.x = Mathf.Clamp(p.x, deskMinXZ.x, deskMaxXZ.x);
-            p.z = Mathf.Clamp(p.z, deskMinXZ.y, deskMaxXZ.y);
+            if (baseSpace != null)
+            {
+                // The rectangle belongs to the base, so do the clamp in the base's own frame and carry
+                // the result back out. Clamping the world XZ against a rotating rectangle would trim a
+                // yawed hull's workspace to the AABB of the rectangle instead of the rectangle itself.
+                // Only XZ comes back: the floor below is a world height and must stay one.
+                Vector3 lp = BaseToLocal(p);
+                lp.x = Mathf.Clamp(lp.x, deskMinXZ.x, deskMaxXZ.x);
+                lp.z = Mathf.Clamp(lp.z, deskMinXZ.y, deskMaxXZ.y);
+                Vector3 w = BaseToWorld(lp);
+                p.x = w.x;
+                p.z = w.z;
+            }
+            else
+            {
+                p.x = Mathf.Clamp(p.x, deskMinXZ.x, deskMaxXZ.x);
+                p.z = Mathf.Clamp(p.z, deskMinXZ.y, deskMaxXZ.y);
+            }
         }
         float floor = AimHeight;
         if (p.y < floor) p.y = floor;   // never aim below the tabletop (matters in collider mode)
@@ -1192,7 +1428,7 @@ public class RobotArmCursorIK : MonoBehaviour
         if (guardSmoothedPose)
         {
             float before = _curPhi1;
-            LiftAboveFloor(upperArmBone.position.y, deskHeight + deskClearance, _curBend, ref _curPhi1);
+            LiftAboveFloor(upperArmBone.position.y, WorkPlaneY + deskClearance, _curBend, ref _curPhi1);
             // If we did have to lift, drop any stale downward velocity so SmoothDamp does not
             // immediately drive straight back into the tabletop on the next frame.
             if (_curPhi1 > before && _velPhi1 < 0f) _velPhi1 = 0f;
@@ -1239,10 +1475,13 @@ public class RobotArmCursorIK : MonoBehaviour
         if (clampToDeskBounds)
         {
             Gizmos.color = new Color(gizmoReachColor.r, gizmoReachColor.g, gizmoReachColor.b, 0.25f);
-            Vector3 a = new Vector3(deskMinXZ.x, deskHeight, deskMinXZ.y);
-            Vector3 b = new Vector3(deskMaxXZ.x, deskHeight, deskMinXZ.y);
-            Vector3 c = new Vector3(deskMaxXZ.x, deskHeight, deskMaxXZ.y);
-            Vector3 d = new Vector3(deskMinXZ.x, deskHeight, deskMaxXZ.y);
+            // Drawn in baseSpace when there is one, so the gizmo keeps showing where the workspace
+            // ACTUALLY is once the robot drives off. A rectangle left behind at the world origin is
+            // worse than no gizmo: it is the first thing anyone trusts when diagnosing a mobile arm.
+            Vector3 a = DeskCorner(deskMinXZ.x, deskMinXZ.y);
+            Vector3 b = DeskCorner(deskMaxXZ.x, deskMinXZ.y);
+            Vector3 c = DeskCorner(deskMaxXZ.x, deskMaxXZ.y);
+            Vector3 d = DeskCorner(deskMinXZ.x, deskMaxXZ.y);
             Gizmos.DrawLine(a, b); Gizmos.DrawLine(b, c);
             Gizmos.DrawLine(c, d); Gizmos.DrawLine(d, a);
         }

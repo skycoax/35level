@@ -235,9 +235,6 @@ public class Printer3DMachine : MonoBehaviour
     string _message = "";
     float _messageUntil = -1f;
 
-    static readonly int s_baseColorId = Shader.PropertyToID("_BaseColor");
-    static readonly int s_colorId = Shader.PropertyToID("_Color");
-
     static readonly List<Vector3> s_wireA = new List<Vector3>(1024);
     static readonly List<Vector3> s_wireB = new List<Vector3>(1024);
 
@@ -504,12 +501,14 @@ public class Printer3DMachine : MonoBehaviour
     // ========================================================================================== setup
     void Reset()
     {
-        AutoResolve();
+        ResolveLocal();
     }
 
     void OnValidate()
     {
-        AutoResolve();
+        // LOCAL references only: Unity forbids scene-wide object searches while it is serialising, and
+        // OnValidate runs inside that window on every domain reload.
+        ResolveLocal();
         if (catalogue != null && catalogue.Length > 0)
             selected = Mathf.Clamp(selected, 0, catalogue.Length - 1);
         else
@@ -518,7 +517,7 @@ public class Printer3DMachine : MonoBehaviour
 
     void Awake()
     {
-        AutoResolve();
+        ResolveScene();
 
         if (printBed != null) _bedRest = printBed.localPosition;
         if (xGantry != null) _gantryRest = xGantry.localPosition;
@@ -536,19 +535,24 @@ public class Printer3DMachine : MonoBehaviour
         if (_partMesh != null) Destroy(_partMesh);
     }
 
-    void AutoResolve()
+    void ResolveLocal()
     {
         if (printerRoot == null) printerRoot = transform;
         if (filament == null) filament = GetComponent<PrinterFilament>();
-        if (filament == null) filament = FindFirstObjectByType<PrinterFilament>();
-        if (intake == null) intake = FindFirstObjectByType<PrinterIntake>();
-        if (gripper == null) gripper = FindFirstObjectByType<RobotArmGripper>();
 
         if (printerRoot == null) return;
         if (printBed == null) printBed = printerRoot.Find("EXP_Print_Bed");
         if (xGantry == null) xGantry = printerRoot.Find("EXP_X_Gantry");
         if (printHead == null) printHead = printerRoot.Find("EXP_Print_Head");
         if (filamentSpools == null) filamentSpools = printerRoot.Find("EXP_Filament_Spools");
+    }
+
+    void ResolveScene()
+    {
+        ResolveLocal();
+        if (filament == null) filament = FindAnyObjectByType<PrinterFilament>();
+        if (intake == null) intake = FindAnyObjectByType<PrinterIntake>();
+        if (gripper == null) gripper = FindAnyObjectByType<RobotArmGripper>();
     }
 
     // ========================================================================================== frame
@@ -774,7 +778,8 @@ public class Printer3DMachine : MonoBehaviour
         rb.useGravity = true;
         rb.isKinematic = false;
         rb.interpolation = RigidbodyInterpolation.Interpolate;
-        rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+        // Collision detection is left at Discrete on purpose: RobotArmGripper forces isKinematic true
+        // the moment it picks the part up, and PhysX logs a warning for every continuous kinematic body.
 
         // 6. GRABBABLE LAST, then re-measure. AddComponent runs Awake immediately on an active object,
         //    so by now everything it caches is already final; RefreshBounds is the belt to that braces.

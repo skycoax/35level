@@ -429,9 +429,9 @@ public class RobotArmGripper : MonoBehaviour
 
     float _close01, _closeVel;
     float _clearance, _clearanceVel;
-    Vector3 _aimPoint, _aimVel;       // y is always ik.deskHeight; only XZ is meaningful
-    Vector3 _latchPoint;              // y is always ik.deskHeight
-    Vector3 _cursorPoint;             // y is always ik.deskHeight
+    Vector3 _aimPoint, _aimVel;       // y is always ik.WorkPlaneY; only XZ is meaningful
+    Vector3 _latchPoint;              // y is always ik.WorkPlaneY
+    Vector3 _cursorPoint;             // y is always ik.WorkPlaneY
     bool _hasCursorPoint;
 
     float _graspClearance, _placeClearance;
@@ -492,12 +492,12 @@ public class RobotArmGripper : MonoBehaviour
         if (!_ready || ik == null) return;
 
         Vector3 mid = JawMidpointWorld;
-        _aimPoint = new Vector3(mid.x, ik.deskHeight, mid.z);
+        _aimPoint = new Vector3(mid.x, ik.WorkPlaneY, mid.z);
         _latchPoint = _aimPoint;
         _cursorPoint = _aimPoint;
         _aimVel = Vector3.zero;
 
-        _clearance = Mathf.Clamp(mid.y - ik.deskHeight, MinTipClearance, maxTipClearance);
+        _clearance = Mathf.Clamp(mid.y - ik.WorkPlaneY, MinTipClearance, maxTipClearance);
         _clearanceVel = 0f;
 
         if (animJawOverride) { _close01 = Mathf.Clamp01(animJaw01); _closeVel = 0f; }
@@ -673,7 +673,7 @@ public class RobotArmGripper : MonoBehaviour
         _placeClearance = minGraspClearance;
 
         Vector3 mid = JawMidpointWorld;
-        _aimPoint = new Vector3(mid.x, ik.deskHeight, mid.z);
+        _aimPoint = new Vector3(mid.x, ik.WorkPlaneY, mid.z);
         _latchPoint = _aimPoint;
         _cursorPoint = _aimPoint;
 
@@ -1069,7 +1069,7 @@ public class RobotArmGripper : MonoBehaviour
         }
         _clearance = Mathf.Clamp(_clearance, MinTipClearance, maxTipClearance);
         _close01 = Mathf.Clamp01(_close01);
-        _aimPoint.y = ik.deskHeight;
+        _aimPoint.y = ik.WorkPlaneY;
 
         // ---- 7. hand the IK its two inputs, in time for its own LateUpdate this frame
         DriveIK();
@@ -1147,14 +1147,14 @@ public class RobotArmGripper : MonoBehaviour
         {
             Vector3 o = src.position;
             if (!IsFinite(o)) return false;
-            point = new Vector3(o.x, ik.deskHeight, o.z);
+            point = new Vector3(o.x, ik.WorkPlaneY, o.z);
             return true;
         }
 
         // Track the IK's camera field if it has one; otherwise resolve once and keep it. Camera.main is
         // a scene search, so it must not run every frame while a camera is already known.
         if (ik.targetCamera != null) _cam = ik.targetCamera;
-        else if (_cam == null) _cam = Camera.main;
+        else if (_cam == null || !_cam.isActiveAndEnabled) _cam = Camera.main;
 
         if (_cam == null)
         {
@@ -1177,7 +1177,7 @@ public class RobotArmGripper : MonoBehaviour
         if (!IsFinite(screen.x) || !IsFinite(screen.y)) return false;
 
         Ray ray = _cam.ScreenPointToRay(new Vector3(screen.x, screen.y, 0f));
-        float planeY = ik.deskHeight + cursorPlaneClearance;
+        float planeY = ik.WorkPlaneY + cursorPlaneClearance;
         float denom = ray.direction.y;
         if (denom > -1e-5f && denom < 1e-5f) return false;                  // parallel to the desk
         float t = (planeY - ray.origin.y) / denom;
@@ -1186,7 +1186,7 @@ public class RobotArmGripper : MonoBehaviour
         Vector3 hit = ray.origin + ray.direction * t;
         if (!IsFinite(hit)) return false;
 
-        point = new Vector3(hit.x, ik.deskHeight, hit.z);
+        point = new Vector3(hit.x, ik.WorkPlaneY, hit.z);
         return true;
     }
 
@@ -1235,7 +1235,7 @@ public class RobotArmGripper : MonoBehaviour
         // Centred on the point the arm is being driven to, at working height - not at the fingertips,
         // which may be 100 mm up. This is also exactly the point the operator is pointing at, so what
         // highlights is what is under the cursor.
-        Vector3 centre = new Vector3(_aimPoint.x, ik.deskHeight + searchHeightAboveDesk, _aimPoint.z);
+        Vector3 centre = new Vector3(_aimPoint.x, ik.WorkPlaneY + searchHeightAboveDesk, _aimPoint.z);
 
         int n = Physics.OverlapSphereNonAlloc(centre, searchRadius, _overlap,
                                               grabbableMask.value, QueryTriggerInteraction.Collide);
@@ -1467,8 +1467,8 @@ public class RobotArmGripper : MonoBehaviour
         if (g == null) return;
 
         Vector3 grip = g.GripPointWorld;
-        _latchPoint = new Vector3(grip.x, ik.deskHeight, grip.z);
-        _graspClearance = Mathf.Clamp(grip.y - ik.deskHeight, minGraspClearance, maxTipClearance);
+        _latchPoint = new Vector3(grip.x, ik.WorkPlaneY, grip.z);
+        _graspClearance = Mathf.Clamp(grip.y - ik.WorkPlaneY, minGraspClearance, maxTipClearance);
 
         _grabWidth = g.WidthAlong(jawAxis);
         _approachClose01 = CloseForOpening(_grabWidth + approachMargin);
@@ -1554,7 +1554,7 @@ public class RobotArmGripper : MonoBehaviour
 
         clearance = Mathf.Clamp(clearance, MinTipClearance, maxTipClearance);
         close01 = Mathf.Clamp01(close01);
-        aimGoal.y = ik.deskHeight;
+        aimGoal.y = ik.WorkPlaneY;
     }
 
     // ==================================================================================== jaw output
@@ -1686,7 +1686,7 @@ public class RobotArmGripper : MonoBehaviour
 
         // Where the LIVE jaw midpoint should end up...
         float wanted = Mathf.Clamp(_clearance, MinTipClearance, maxTipClearance);
-        Vector3 desired = new Vector3(_aimPoint.x, ik.deskHeight + wanted, _aimPoint.z);
+        Vector3 desired = new Vector3(_aimPoint.x, ik.WorkPlaneY + wanted, _aimPoint.z);
 
         // ...minus the offset between it and the point the IK actually drives. All three axes, which is
         // only possible because this design owns XZ through targetOverride as well as the height.
@@ -1694,9 +1694,9 @@ public class RobotArmGripper : MonoBehaviour
 
         // The IK's ClampToDesk() floors the override at deskHeight + tipClearance, so the two writes
         // MUST agree or that floor silently eats the compensation.
-        float commanded = Mathf.Clamp(goal.y - ik.deskHeight, MinTipClearance, maxTipClearance);
+        float commanded = Mathf.Clamp(goal.y - ik.WorkPlaneY, MinTipClearance, maxTipClearance);
         ik.tipClearance = commanded;
-        _aimTarget.position = new Vector3(goal.x, ik.deskHeight + commanded, goal.z);
+        _aimTarget.position = new Vector3(goal.x, ik.WorkPlaneY + commanded, goal.z);
     }
 
     // ====================================================================== attach / detach / restore
@@ -1861,7 +1861,7 @@ public class RobotArmGripper : MonoBehaviour
             if (Application.isPlaying && ik != null && _ready)
             {
                 // Search volume and the (smaller) selectable radius, flattened to the working height.
-                Vector3 centre = new Vector3(_aimPoint.x, ik.deskHeight + searchHeightAboveDesk, _aimPoint.z);
+                Vector3 centre = new Vector3(_aimPoint.x, ik.WorkPlaneY + searchHeightAboveDesk, _aimPoint.z);
                 Gizmos.color = new Color(0.4f, 0.7f, 1f, 0.35f);
                 Gizmos.DrawWireSphere(centre, searchRadius);
                 Gizmos.color = new Color(0.4f, 0.7f, 1f, 0.7f);
@@ -1869,7 +1869,7 @@ public class RobotArmGripper : MonoBehaviour
 
                 // Commanded aim point and the height band it is being driven through.
                 Gizmos.color = new Color(1f, 0.8f, 0.2f, 0.9f);
-                Vector3 aim = new Vector3(_aimPoint.x, ik.deskHeight, _aimPoint.z);
+                Vector3 aim = new Vector3(_aimPoint.x, ik.WorkPlaneY, _aimPoint.z);
                 Gizmos.DrawLine(aim, aim + Vector3.up * _clearance);
                 Gizmos.DrawWireCube(aim, new Vector3(0.02f, 0.0005f, 0.02f));
 

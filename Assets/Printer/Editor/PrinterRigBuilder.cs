@@ -56,10 +56,18 @@ static class PrinterRigBuilder
     // 1.014 m, all inside the +/-100 deg swivel measured from a rest bearing of -19.56 deg.
     static readonly Vector3 ConsoleCentre = new Vector3(-0.550f, 0f, -0.480f);
     static readonly Vector3 HatchCentre = new Vector3(-0.020f, 0f, 0.260f);
-    const float KeySpacing = 0.075f;
-    const float KeyWidth = 0.038f;
+    const float KeySpacing = 0.082f;
+    const float KeyWidth = 0.044f;
     const float KeyHeight = 0.016f;
+    const float KeyStemWidth = 0.016f;
+    const float KeyGap = 0.012f;            // clear air between two keys' sensing boxes
     const float PanelThickness = 0.012f;
+
+    // Gap left between the cap's top face and the gripper's hover plane, so the fingertips float just
+    // clear of the plastic instead of intersecting it. The press itself is the mouse button now, so
+    // this is purely about how the console LOOKS when the arm is over it - but it still has to be
+    // small, because PrinterButton.reachAbove is what decides whether the arm counts as over the key.
+    const float FingerGap = 0.010f;
 
     // ---------------------------------------------------------------- hatch layout (local metres)
     const float HatchHalfX = 0.105f;
@@ -138,15 +146,194 @@ static class PrinterRigBuilder
         }
 
         EnsureFolders();
-        BuildScreen(ctx, Object.FindFirstObjectByType<Printer3DMachine>(),
-                    Object.FindFirstObjectByType<PrinterFilament>(),
-                    Object.FindFirstObjectByType<PrinterIntake>());
+        BuildScreen(ctx, Object.FindAnyObjectByType<Printer3DMachine>(),
+                    Object.FindAnyObjectByType<PrinterFilament>(),
+                    Object.FindAnyObjectByType<PrinterIntake>());
         EditorSceneManager.MarkSceneDirty(ctx.crt.gameObject.scene);
         AssetDatabase.SaveAssets();
         Debug.Log("[PrinterRigBuilder] CRT surface rebuilt.");
     }
 
-    [MenuItem("Tools/3D Printer/Remove Printer Rig", false, 102)]
+    /// <summary>
+    /// Lift every existing console key so its cap top lands just under the gripper's hover plane, and
+    /// re-stretch its stem to match. Deliberately separate from Build: it touches keys the user may
+    /// have resized or moved, keeps their sizing, and fixes only the one thing that has to be right.
+    /// Re-run it after re-tuning, re-scaling or re-mounting the arm.
+    /// </summary>
+    [MenuItem("Tools/3D Printer/Refit Console Keys To Arm", false, 102)]
+    static void RefitKeys()
+    {
+        Context ctx;
+        if (!Prepare(out ctx)) return;
+
+        if (ctx.gripper == null)
+        {
+            Debug.LogError("[PrinterRigBuilder] No RobotArmGripper in the scene: there is no hover " +
+                           "plane to fit the keys to.");
+            return;
+        }
+
+        Material stemMat = EnsureMaterial("M_ConsoleStem", "Universal Render Pipeline/Lit",
+                                          new Color(0.28f, 0.29f, 0.32f), 0.55f, 0.40f, false);
+
+        float wantedTopY = ctx.ik.deskHeight + ctx.gripper.hoverClearance - FingerGap;
+
+        Scene scene = SceneManager.GetActiveScene();
+        List<PrinterButton> keys = new List<PrinterButton>();
+        foreach (GameObject root in scene.GetRootGameObjects())
+            keys.AddRange(root.GetComponentsInChildren<PrinterButton>(true));
+
+        if (keys.Count == 0)
+        {
+            Debug.LogError("[PrinterRigBuilder] No PrinterButton in the scene.");
+            return;
+        }
+
+        for (int i = 0; i < keys.Count; i++)
+        {
+            PrinterButton key = keys[i];
+            if (key.cap == null) continue;
+
+            key.RefreshCapMetrics();
+            float currentTopY = key.CapTopWorld.y;
+            float delta = wantedTopY - currentTopY;
+
+            Undo.RecordObject(key.cap, "Refit console key");
+            key.cap.position = key.cap.position + Vector3.up * delta;
+            EditorUtility.SetDirty(key.cap);
+
+            FitStem(key.transform, stemMat);
+
+            Undo.RecordObject(key, "Refit console key");
+            key.gripper = ctx.gripper;
+            key.RefreshCapMetrics();
+            EditorUtility.SetDirty(key);
+
+            Vector2 pad = key.FootprintHalfWorld;
+            Debug.Log("[PrinterRigBuilder] " + key.name + ": cap top " + currentTopY.ToString("F4") +
+                      " -> " + key.CapTopWorld.y.ToString("F4") + " m (moved " +
+                      (delta * 1000f).ToString("F1") + " mm), footprint " +
+                      (pad.x * 2000f).ToString("F0") + " x " + (pad.y * 2000f).ToString("F0") + " mm.", key);
+        }
+
+        RespaceKeys(keys);
+
+        EditorSceneManager.MarkSceneDirty(scene);
+        Debug.Log("[PrinterRigBuilder] Refitted " + keys.Count + " keys: cap tops now at " +
+                  wantedTopY.ToString("F4") + " m = deskHeight " + ctx.ik.deskHeight.ToString("F4") +
+                  " + hoverClearance " + ctx.gripper.hoverClearance.ToString("F4") + " - " +
+                  FingerGap.ToString("F3") + ", so the fingertips ride " +
+                  (FingerGap * 1000f).ToString("F0") + " mm clear of every cap. Aim at a key and click.");
+    }
+
+    /// <summary>
+    /// Spread the keys along their panel so no two sensing footprints touch. Necessary because the cap
+    /// size is the user's to change and the spacing is not stored anywhere: enlarge a cap past the gap
+    /// and the neighbouring keys start sensing the same fingertip, which reads as the console pressing
+    /// two buttons at once. The spacing is derived from the widest cap actually present, so it is
+    /// correct for whatever sizes it finds.
+    ///
+    /// Select stays put and the other two move around it, so a console the user has positioned by hand
+    /// does not walk across the bench every time this runs.
+    /// </summary>
+    static void RespaceKeys(List<PrinterButton> keys)
+    {
+        if (keys.Count < 2) return;
+
+        // Group by panel: a scene with two consoles must not have them spaced against each other.
+        Dictionary<Transform, List<PrinterButton>> byPanel = new Dictionary<Transform, List<PrinterButton>>();
+        for (int i = 0; i < keys.Count; i++)
+        {
+            Transform panel = keys[i].transform.parent;
+            if (panel == null) continue;
+            if (!byPanel.ContainsKey(panel)) byPanel[panel] = new List<PrinterButton>();
+            byPanel[panel].Add(keys[i]);
+        }
+
+        foreach (KeyValuePair<Transform, List<PrinterButton>> pair in byPanel)
+        {
+            List<PrinterButton> group = pair.Value;
+            if (group.Count < 2) continue;
+
+            float widest = 0f;
+            float margin = 0f;
+            for (int i = 0; i < group.Count; i++)
+            {
+                float w = group[i].FootprintHalfWorld.x * 2f;
+                if (w > widest) widest = w;
+                if (group[i].edgeMargin > margin) margin = group[i].edgeMargin;
+            }
+            float needed = widest + margin * 2f;
+
+            // Only move anything if two keys can actually sense the same fingertip. A layout the user
+            // has arranged by hand is left exactly as it is when it already works - this command is
+            // here to unbreak a console, not to impose a grid on one.
+            bool clash = false;
+            for (int a = 0; a < group.Count && !clash; a++)
+                for (int b = a + 1; b < group.Count && !clash; b++)
+                    if (Vector3.Distance(group[a].CapTopWorld, group[b].CapTopWorld) <= needed) clash = true;
+
+            if (!clash)
+            {
+                Debug.Log("[PrinterRigBuilder] Key spacing on '" + pair.Key.name +
+                          "' already clear (needs " + (needed * 1000f).ToString("F0") +
+                          " mm between cap centres); left untouched.", pair.Key);
+                continue;
+            }
+
+            float pitch = Mathf.Max(KeySpacing, needed + KeyGap);
+
+            PrinterButton prev = Find(group, PrinterButtonAction.Previous);
+            PrinterButton select = Find(group, PrinterButtonAction.Select);
+            PrinterButton next = Find(group, PrinterButtonAction.Next);
+
+            // Spacing is applied to where the CAPS are, not to the key origins: the mesh under a key is
+            // a child the user can drag, and on this console it has been dragged. Lining up the origins
+            // would leave the visible row as crooked as it started.
+            float centreX = (select != null) ? CapLocalX(select) : 0f;
+
+            PlaceByCap(prev, centreX - pitch);
+            PlaceByCap(select, centreX);
+            PlaceByCap(next, centreX + pitch);
+
+            Debug.Log("[PrinterRigBuilder] Key pitch on '" + pair.Key.name + "' set to " +
+                      (pitch * 1000f).ToString("F0") + " mm between cap centres: widest cap " +
+                      (widest * 1000f).ToString("F0") + " mm + 2 x " + (margin * 1000f).ToString("F0") +
+                      " mm margin + " + (KeyGap * 1000f).ToString("F0") + " mm gap.", pair.Key);
+        }
+    }
+
+    /// <summary>Where a key's cap centre sits along the panel's local X.</summary>
+    static float CapLocalX(PrinterButton key)
+    {
+        Transform panel = key.transform.parent;
+        if (panel == null) return key.transform.localPosition.x;
+        return panel.InverseTransformPoint(key.CapTopWorld).x;
+    }
+
+    static PrinterButton Find(List<PrinterButton> group, PrinterButtonAction action)
+    {
+        for (int i = 0; i < group.Count; i++)
+            if (group[i].action == action) return group[i];
+        return null;
+    }
+
+    /// <summary>Shift a key along the panel's local X until its CAP CENTRE lands on wantedCapX.</summary>
+    static void PlaceByCap(PrinterButton key, float wantedCapX)
+    {
+        if (key == null) return;
+
+        key.RefreshCapMetrics();
+        float shift = wantedCapX - CapLocalX(key);
+
+        Undo.RecordObject(key.transform, "Respace console key");
+        Vector3 p = key.transform.localPosition;
+        key.transform.localPosition = new Vector3(p.x + shift, p.y, p.z);
+        EditorUtility.SetDirty(key.transform);
+        key.RefreshCapMetrics();
+    }
+
+    [MenuItem("Tools/3D Printer/Remove Printer Rig", false, 103)]
     static void Remove()
     {
         if (Application.isPlaying)
@@ -538,25 +725,45 @@ static class PrinterRigBuilder
                                            new Color(0.16f, 0.17f, 0.19f), 0.35f, 0.30f, false);
         Material keyMat = EnsureMaterial("M_ConsoleKey", "Universal Render Pipeline/Lit",
                                          new Color(0.62f, 0.62f, 0.66f), 0.10f, 0.45f, true);
+        Material stemMat = EnsureMaterial("M_ConsoleStem", "Universal Render Pipeline/Lit",
+                                          new Color(0.28f, 0.29f, 0.32f), 0.55f, 0.40f, false);
 
         float panelLength = KeySpacing * 2f + KeyWidth + 0.030f;
         MakeBox(console.transform, "Panel",
                 new Vector3(0f, PanelThickness * 0.5f, 0f),
                 new Vector3(panelLength, PanelThickness, KeyWidth + 0.036f), panelMat, false);
 
+        float capTopLocalY = CapTopAboveKeyRoot(ctx);
+
         PrinterButton[] keys = new PrinterButton[3];
         keys[0] = MakeKey(console.transform, "Key_Prev", -KeySpacing, PrinterButtonAction.Previous,
-                          machine, ctx.gripper, keyMat, new Color(0.55f, 0.62f, 0.72f), false);
+                          machine, ctx.gripper, keyMat, stemMat, new Color(0.55f, 0.62f, 0.72f), capTopLocalY);
         keys[1] = MakeKey(console.transform, "Key_Select", 0f, PrinterButtonAction.Select,
-                          machine, ctx.gripper, keyMat, new Color(0.78f, 0.66f, 0.32f), true);
+                          machine, ctx.gripper, keyMat, stemMat, new Color(0.78f, 0.66f, 0.32f), capTopLocalY);
         keys[2] = MakeKey(console.transform, "Key_Next", KeySpacing, PrinterButtonAction.Next,
-                          machine, ctx.gripper, keyMat, new Color(0.55f, 0.62f, 0.72f), false);
+                          machine, ctx.gripper, keyMat, stemMat, new Color(0.55f, 0.62f, 0.72f), capTopLocalY);
         return keys;
+    }
+
+    /// <summary>
+    /// How far above a key's root the cap's top face has to sit for the gripper's fingers to reach it.
+    /// The gripper parks the jaw midpoint at hoverClearance above ik.deskHeight and only descends for a
+    /// Grabbable, so this is not a style choice - it is the only band in which the key is pressable.
+    /// </summary>
+    static float CapTopAboveKeyRoot(Context ctx)
+    {
+        float hover = (ctx.gripper != null) ? ctx.gripper.hoverClearance : 0.142f;
+        float placeGap = (ctx.gripper != null) ? ctx.gripper.placeGap : 0.002f;
+
+        // key root world Y = ik.deskHeight + placeGap + PanelThickness
+        // wanted cap top   = ik.deskHeight + hover - FingerGap   (just under the fingertips)
+        float y = hover - FingerGap - placeGap - PanelThickness;
+        return Mathf.Max(KeyHeight, y);
     }
 
     static PrinterButton MakeKey(Transform parent, string name, float offsetX, PrinterButtonAction action,
                                  Printer3DMachine machine, RobotArmGripper gripper, Material mat,
-                                 Color idle, bool commits)
+                                 Material stemMat, Color idle, float capTopLocalY)
     {
         Transform existing = parent.Find(name);
         GameObject go;
@@ -574,20 +781,24 @@ static class PrinterRigBuilder
         if (created)
             go.transform.localPosition = new Vector3(offsetX, PanelThickness, 0f);
 
-        // The cap's PIVOT is its top face, not its centre: PrinterButton measures fingertip height
-        // against cap.localPosition.y, and a pivot in the middle of the key would put the sensing
-        // plane 8 mm inside the plastic.
+        // The cap's PIVOT is its TOP FACE. PrinterButton measures the cap as an oriented box off its
+        // renderer, so the pivot no longer carries the sensing plane - but keeping it on the face the
+        // finger actually hits makes the travel offset read the same in the inspector as on screen.
         Transform cap = go.transform.Find("Cap");
         if (cap == null)
         {
             GameObject capGo = new GameObject("Cap");
             Undo.RegisterCreatedObjectUndo(capGo, "Create key cap");
             capGo.transform.SetParent(go.transform, false);
-            capGo.transform.localPosition = new Vector3(0f, KeyHeight, 0f);
+            capGo.transform.localPosition = new Vector3(0f, capTopLocalY, 0f);
             cap = capGo.transform;
             MakeBox(cap, "CapMesh", new Vector3(0f, -KeyHeight * 0.5f, 0f),
                     new Vector3(KeyWidth, KeyHeight, KeyWidth), mat, false);
         }
+
+        // The post that holds the cap up in the fingers' path. NOT a child of the cap: it has to stay
+        // still while the cap sinks, or the key looks like it is telescoping into the bench.
+        FitStem(go.transform, stemMat);
 
         PrinterButton b = go.GetComponent<PrinterButton>();
         if (b == null) b = Undo.AddComponent<PrinterButton>(go);
@@ -597,12 +808,74 @@ static class PrinterRigBuilder
         b.gripper = gripper;
         b.cap = cap;
         b.action = action;
-        b.padHalfExtents = new Vector2(KeyWidth * 0.5f, KeyWidth * 0.5f);
         b.idleColour = idle;
-        b.rearmOnExitOnly = commits;                    // Select must not auto-repeat into a second job
-        b.dwellSeconds = commits ? 0.60f : 0.40f;
+        b.RefreshCapMetrics();
         EditorUtility.SetDirty(b);
         return b;
+    }
+
+    /// <summary>
+    /// Stretch (or create) the post under a key so it reaches from the panel up to the cap's underside.
+    /// The cap is MEASURED rather than assumed, so a cap the user has resized by hand still gets a stem
+    /// that meets it.
+    /// </summary>
+    static void FitStem(Transform key, Material stemMat)
+    {
+        Transform cap = key.Find("Cap");
+        if (cap == null) return;
+
+        float top, bottom;
+        if (!MeasureCapSpan(key, cap, out bottom, out top)) return;
+
+        float height = Mathf.Max(0.002f, bottom);          // panel top (local 0) up to the cap underside
+
+        Transform stem = key.Find("Stem");
+        if (stem == null)
+        {
+            GameObject go = MakeBox(key, "Stem", new Vector3(0f, height * 0.5f, 0f),
+                                    new Vector3(KeyStemWidth, height, KeyStemWidth), stemMat, false);
+            stem = go.transform;
+        }
+        else
+        {
+            Undo.RecordObject(stem, "Fit key stem");
+            Vector3 sc = stem.localScale;
+            stem.localScale = new Vector3(sc.x, height, sc.z);
+            stem.localPosition = new Vector3(0f, height * 0.5f, 0f);
+            EditorUtility.SetDirty(stem);
+        }
+    }
+
+    /// <summary>
+    /// Local Y of the cap's underside and top face, in the KEY's frame, taken from the cap renderer as
+    /// an oriented box. The same support-width resolve PrinterButton uses, so the two always agree.
+    /// </summary>
+    static bool MeasureCapSpan(Transform key, Transform cap, out float bottom, out float top)
+    {
+        bottom = 0f;
+        top = 0f;
+
+        Renderer r = cap.GetComponentInChildren<Renderer>();
+        if (r == null) return false;
+
+        Transform rt = r.transform;
+        Bounds lb = r.localBounds;
+        Vector3 up = key.up;
+
+        Vector3 ex = rt.TransformVector(new Vector3(lb.extents.x, 0f, 0f));
+        Vector3 ey = rt.TransformVector(new Vector3(0f, lb.extents.y, 0f));
+        Vector3 ez = rt.TransformVector(new Vector3(0f, 0f, lb.extents.z));
+        float halfWorld = Mathf.Abs(Vector3.Dot(ex, up)) + Mathf.Abs(Vector3.Dot(ey, up)) +
+                          Mathf.Abs(Vector3.Dot(ez, up));
+
+        Vector3 localUp = key.InverseTransformVector(up);
+        float localPerWorld = (localUp.magnitude > 1e-6f) ? localUp.magnitude : 1f;
+        float half = halfWorld * localPerWorld;
+
+        float centre = key.InverseTransformPoint(rt.TransformPoint(lb.center)).y;
+        bottom = centre - half;
+        top = centre + half;
+        return true;
     }
 
     // =========================================================================================== hatch

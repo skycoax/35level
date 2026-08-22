@@ -179,6 +179,10 @@ public class TrackedChassisAnimator : MonoBehaviour
         vL *= visualSpeedScale;
         vR *= visualSpeedScale;
 
+        // One NaN would poison travel permanently: every link localPosition becomes NaN, the meshes
+        // vanish, and nothing in the log points at the frame it happened. Drop the bad frame instead.
+        if (!Finite(vL) || !Finite(vR)) return;
+
         // ---- wheels ----
         for (int i = 0; i < _rig.Wheels.Count; i++)
         {
@@ -208,6 +212,8 @@ public class TrackedChassisAnimator : MonoBehaviour
     /// cumulative and the lookup is a binary search, a non-uniform link pitch stays correct and the cost
     /// is one log2(n) probe per link rather than a scan.
     /// </summary>
+    static bool Finite(float v) { return !float.IsNaN(v) && !float.IsInfinity(v); }
+
     static void PoseBelt(TrackedChassisRig.Belt b)
     {
         int n = b.links.Length;

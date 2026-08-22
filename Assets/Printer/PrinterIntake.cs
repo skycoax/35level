@@ -74,9 +74,12 @@ public class PrinterIntake : MonoBehaviour
              "matters is Grabbable.FromCollider, not the layer.")]
     public LayerMask depositMask = ~0;
 
-    [Tooltip("Overlap buffer size. Eight is plenty for a tray that holds one prop at a time; the " +
-             "buffer is allocated once at Awake and never grows.")]
-    [Range(4, 32)] public int maxOverlapResults = 8;
+    [Tooltip("Overlap buffer size. This is NOT 'how many props fit in the tray' - it is how many " +
+             "colliders of ANY kind the query may return, and OverlapBoxNonAlloc silently truncates " +
+             "at the buffer length in no particular order. The tray's own floor and four walls already " +
+             "take five slots, so a buffer sized for the props alone drops the prop the moment anything " +
+             "else parks nearby. Twenty-four leaves room; the component warns if it ever fills up.")]
+    [Range(4, 64)] public int maxOverlapResults = 24;
 
     // ----------------------------------------------------------------------------------------- timing
     [Header("Timing")]
@@ -96,9 +99,10 @@ public class PrinterIntake : MonoBehaviour
     [Tooltip("Local X angle of lidHinge with the hatch shut.")]
     public float closedAngle;
 
-    [Tooltip("Local X angle of lidHinge with the hatch open. Negative swings the flap up and back, " +
-             "away from the arm's approach.")]
-    public float openAngle = -105f;
+    [Tooltip("Local X angle of lidHinge with the hatch open. The flap hangs on the hinge's -Z side, " +
+             "so a POSITIVE angle lifts its free edge up and back over the rear wall; a negative one " +
+             "would swing it down through the bench.")]
+    public float openAngle = 105f;
 
     [Tooltip("How close the gripper must bring a held prop, measured horizontally from the tray centre, " +
              "before the lid opens to receive it.")]
@@ -124,6 +128,7 @@ public class PrinterIntake : MonoBehaviour
 
     float _lid01;                   // 0 shut .. 1 open
 
+    bool _warnedTruncated;
     float _lastDepositGrams;
     int _lastDepositChannel = -1;
     float _lastDepositAt = -999f;
@@ -156,28 +161,28 @@ public class PrinterIntake : MonoBehaviour
     // ========================================================================================== setup
     void Reset()
     {
-        AutoResolve();
     }
 
     void OnValidate()
     {
-        AutoResolve();
+        // No scene-wide searches here: Unity forbids them while it is serialising, and OnValidate runs
+        // inside that window on every domain reload.
         if (interiorHalfExtents.x < 0.01f) interiorHalfExtents.x = 0.01f;
         if (interiorHalfExtents.y < 0.01f) interiorHalfExtents.y = 0.01f;
     }
 
     void Awake()
     {
-        AutoResolve();
+        ResolveScene();
         _overlap = new Collider[Mathf.Max(4, maxOverlapResults)];
         _lid01 = 0f;
         ApplyLid();
     }
 
-    void AutoResolve()
+    void ResolveScene()
     {
-        if (gripper == null) gripper = FindFirstObjectByType<RobotArmGripper>();
-        if (filament == null) filament = FindFirstObjectByType<PrinterFilament>();
+        if (gripper == null) gripper = FindAnyObjectByType<RobotArmGripper>();
+        if (filament == null) filament = FindAnyObjectByType<PrinterFilament>();
     }
 
     // ========================================================================================== frame
@@ -230,6 +235,17 @@ public class PrinterIntake : MonoBehaviour
 
         int n = Physics.OverlapBoxNonAlloc(centre, half, _overlap, transform.rotation,
                                            depositMask.value, QueryTriggerInteraction.Ignore);
+
+        // A full buffer means the query was truncated and the prop may simply not be in the results.
+        // Silent truncation reads exactly like "the hatch is broken", so say it once and move on.
+        if (n >= _overlap.Length && !_warnedTruncated)
+        {
+            _warnedTruncated = true;
+            Debug.LogWarning("[PrinterIntake] Deposit scan filled its " + _overlap.Length +
+                             "-collider buffer, so results were truncated and a prop in the tray can " +
+                             "be missed. Raise maxOverlapResults, or narrow depositMask to the layer " +
+                             "the props are on.", this);
+        }
 
         Grabbable best = null;
         float bestDist = float.MaxValue;

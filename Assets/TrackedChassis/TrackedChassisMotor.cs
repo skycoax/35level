@@ -79,7 +79,7 @@ public class TrackedChassisMotor : MonoBehaviour
 
     // ------------------------------------------------------------------ ground and blocking
 
-    [Header("Ground")]
+    [Header("Ground and gravity")]
     public bool stickToGround = true;
     [Tooltip("Layers treated as drivable floor.")]
     public LayerMask groundMask = ~0;
@@ -87,8 +87,23 @@ public class TrackedChassisMotor : MonoBehaviour
     public float groundProbeUp = 0.60f;
     [Tooltip("and reaches this far below it.")]
     public float groundProbeDown = 1.20f;
-    [Tooltip("Metres per second the hull settles onto a new floor height. 0 snaps instantly.")]
+    [Tooltip("Metres per second the hull settles onto a floor that is slightly HIGHER than it - driving " +
+             "up a kerb. Dropping is handled by gravity instead, so this only smooths climbs.")]
     public float groundSnapSpeed = 6f;
+
+    [Tooltip("The hull falls when there is no floor under it. Integrated here rather than handed to a " +
+             "Rigidbody: a dynamic body would give the IK arm a physics-stepped, interpolated parent " +
+             "pose and every millimetre of that jitter shows up 0.7 m away at the fingertips.")]
+    public bool useGravity = true;
+    public float gravity = -9.81f;
+    [Tooltip("Terminal velocity, m/s. Caps how far one frame can tunnel through thin geometry.")]
+    public float maxFallSpeed = 25f;
+    [Tooltip("A floor further below than this is a drop, not a step: the hull leaves the ground and " +
+             "falls instead of being glued down to it.")]
+    public float maxStepDown = 0.12f;
+    [Tooltip("Tracks off the ground have nothing to push against, so throttle and steering do not " +
+             "respond mid-air. Momentum is kept.")]
+    public bool noControlWhileAirborne = true;
 
     [Header("Blocking")]
     public bool blockOnObstacles = true;
@@ -125,9 +140,19 @@ public class TrackedChassisMotor : MonoBehaviour
     TrackedChassisRig _rig;
     float _speed, _yawRate, _vL, _vR;
     bool _blocked;
+    float _vertVel;
+    bool _grounded = true, _landedThisFrame;
     Vector3 _boxCentreLocal, _boxHalfLocal;
     readonly Collider[] _hits = new Collider[24];
+    readonly RaycastHit[] _rayHits = new RaycastHit[8];
     readonly List<Collider> _own = new List<Collider>();
+
+    /// <summary>True while the tracks are on something.</summary>
+    public bool IsGrounded { get { return _grounded; } }
+    /// <summary>Signed vertical speed, m/s. Negative is falling.</summary>
+    public float VerticalSpeed { get { return _vertVel; } }
+    /// <summary>True on the single frame the hull touches down after a fall.</summary>
+    public bool LandedThisFrame { get { return _landedThisFrame; } }
 
     void Awake()
     {
@@ -188,8 +213,13 @@ public class TrackedChassisMotor : MonoBehaviour
         if (dt <= 0f) return;
         if (dt > 0.1f) dt = 0.1f;               // a hitch must not teleport the hull through a wall
 
+        _landedThisFrame = false;
+
         float throttle, steer;
         ReadInput(out throttle, out steer);
+
+        // Tracks in the air have nothing to bite on. Keep the momentum, refuse the input.
+        if (noControlWhileAirborne && !_grounded) { throttle = 0f; steer = 0f; }
 
         // ---- longitudinal ----
         float top = maxSpeed * (Held(sprintKey) ? sprintMultiplier : 1f);
@@ -228,7 +258,7 @@ public class TrackedChassisMotor : MonoBehaviour
             if (logBlocking) Debug.Log("[TrackedChassisMotor] blocked", this);
         }
 
-        if (stickToGround) SnapToGround(dt);
+        if (stickToGround || useGravity) UpdateVertical(dt);
 
         // ---- belt speeds for the animator ----
         float gauge = _rig != null ? _rig.TrackGauge : 0f;
@@ -293,19 +323,66 @@ public class TrackedChassisMotor : MonoBehaviour
         return new Vector3(Mathf.Abs(s.x), Mathf.Abs(s.y), Mathf.Abs(s.z));
     }
 
-    void SnapToGround(float dt)
+    /// <summary>
+    /// Ground following and falling are the same problem seen from two sides: how far below the hull is
+    /// the floor? Within maxStepDown it is a step and the hull is carried onto it; beyond that it is a
+    /// drop and gravity takes over until the ground comes back up to meet it. Doing it here rather than
+    /// with a Rigidbody keeps the vertical channel single-writer, which matters because the arm on top
+    /// is posed from this transform every LateUpdate.
+    /// </summary>
+    void UpdateVertical(float dt)
     {
-        Vector3 origin = transform.position + Vector3.up * groundProbeUp;
-        RaycastHit hit;
-        if (!Physics.Raycast(origin, Vector3.down, out hit, groundProbeUp + groundProbeDown,
-                             groundMask, QueryTriggerInteraction.Ignore))
-            return;
-        if (hit.collider.transform.IsChildOf(transform)) return;
-
         Vector3 p = transform.position;
-        float target = hit.point.y;
-        p.y = groundSnapSpeed <= 0f ? target : Mathf.MoveTowards(p.y, target, groundSnapSpeed * dt);
+
+        float floorY;
+        bool haveFloor = ProbeFloor(p, out floorY);
+
+        if (haveFloor && p.y - floorY <= maxStepDown && _vertVel <= 0f)
+        {
+            // on (or stepping onto) the floor
+            if (!_grounded && _vertVel < -0.5f) _landedThisFrame = true;
+            _grounded = true;
+            _vertVel = 0f;
+            p.y = floorY > p.y && groundSnapSpeed > 0f
+                ? Mathf.MoveTowards(p.y, floorY, groundSnapSpeed * dt)   // climbing a kerb: ease up
+                : floorY;                                                // otherwise sit exactly on it
+        }
+        else if (useGravity)
+        {
+            _grounded = false;
+            _vertVel = Mathf.Max(_vertVel + gravity * dt, -Mathf.Abs(maxFallSpeed));
+            p.y += _vertVel * dt;
+
+            // do not fall THROUGH the floor in one frame
+            if (haveFloor && p.y < floorY) { p.y = floorY; _vertVel = 0f; _grounded = true; _landedThisFrame = true; }
+        }
+        else if (haveFloor)
+        {
+            _grounded = true;
+            p.y = groundSnapSpeed <= 0f ? floorY : Mathf.MoveTowards(p.y, floorY, groundSnapSpeed * dt);
+        }
+
         transform.position = p;
+    }
+
+    bool ProbeFloor(Vector3 p, out float y)
+    {
+        y = p.y;
+        Vector3 origin = p + Vector3.up * groundProbeUp;
+        float len = groundProbeUp + groundProbeDown;
+
+        int n = Physics.RaycastNonAlloc(new Ray(origin, Vector3.down), _rayHits, len,
+                                        groundMask, QueryTriggerInteraction.Ignore);
+        bool found = false;
+        float best = float.MinValue;
+        for (int i = 0; i < n; i++)
+        {
+            if (_rayHits[i].collider == null) continue;
+            if (_rayHits[i].collider.transform.IsChildOf(transform)) continue;   // ourselves and the arm
+            if (_rayHits[i].point.y > best) { best = _rayHits[i].point.y; found = true; }
+        }
+        if (found) y = best;
+        return found;
     }
 
     // ------------------------------------------------------------------ gizmos

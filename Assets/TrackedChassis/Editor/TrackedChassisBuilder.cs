@@ -127,6 +127,11 @@ public static class TrackedChassisBuilder
         chase.follow = root.transform;
         chase.motor = motor;
         chase.active = false;
+        RobotDriveMode mode = root.AddComponent<RobotDriveMode>();
+        mode.motor = motor;
+        mode.chase = chase;
+        RobotAssemblySequence assembly = root.AddComponent<RobotAssemblySequence>();
+        assembly.mode = mode;
 
         // Hull box so the world can see the robot. The motor ignores its own children when it tests
         // for blockers, so this never blocks the vehicle against itself.
@@ -145,10 +150,17 @@ public static class TrackedChassisBuilder
         mount.transform.SetParent(root.transform, false);
         mount.transform.localPosition = new Vector3(0f, rig.HullSize.y, -rig.HullSize.z * 0.18f);
         mount.transform.localRotation = Quaternion.identity;
+        mount.transform.localScale = Vector3.one;      // RobotArmCursorIK.baseSpace MUST be unscaled
+        mode.armMount = mount.transform;
+        assembly.armMount = mount.transform;
+        assembly.chassisVisual = model.transform;
 
         // ---- save ----------------------------------------------------------------------------------
         System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(PrefabPath));
         GameObject saved = PrefabUtility.SaveAsPrefabAsset(root, PrefabPath);
+        // Deselect first: an inspector still pointed at the scratch root throws MissingReference noise
+        // out of GameObjectInspector.OnEnable the moment it is destroyed.
+        if (Selection.activeGameObject == root) Selection.activeObject = null;
         Object.DestroyImmediate(root);
 
         AssetDatabase.SaveAssets();
@@ -252,6 +264,195 @@ public static class TrackedChassisBuilder
                   "'.\n  arm local pos " + arm.localPosition + "  world " + arm.position +
                   "\n  NOTE: the arm desk clamps are still world-space; add RobotDriveMode and a work " +
                   "surface reference before expecting it to grab anything away from the desk.", robot);
+    }
+
+    // ================================================================================ menu: upgrade
+
+    /// <summary>
+    /// Adds any missing components to the EXISTING prefab asset and wires them, without rebuilding the
+    /// hierarchy. Menu item 1 recreates the prefab from scratch, which re-stamps every fileID and
+    /// therefore throws away the overrides on any instance already placed in a scene. Once the robot is
+    /// in Lab.unity that is destructive, so this is the path for adding new behaviour to it.
+    /// </summary>
+    [MenuItem("Tools/Tracked Robot/3. Upgrade Prefab In Place (keep scene instances)", false, 102)]
+    public static void UpgradePrefab()
+    {
+        if (Application.isPlaying)
+        {
+            EditorUtility.DisplayDialog("Tracked Robot", "Exit Play mode first.", "OK");
+            return;
+        }
+        if (AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath) == null)
+        {
+            Debug.LogError("[TrackedChassisBuilder] no prefab at " + PrefabPath + " - run menu item 1 first.");
+            return;
+        }
+
+        GameObject root = PrefabUtility.LoadPrefabContents(PrefabPath);
+        var added = new List<string>();
+        try
+        {
+            Transform mount = root.transform.Find(MountName);
+            Transform model = root.transform.Find(ModelName);
+
+            TrackedChassisMotor motor = root.GetComponent<TrackedChassisMotor>();
+            TrackedRobotChaseCamera chase = root.GetComponent<TrackedRobotChaseCamera>();
+
+            RobotDriveMode mode = root.GetComponent<RobotDriveMode>();
+            if (mode == null) { mode = root.AddComponent<RobotDriveMode>(); added.Add("RobotDriveMode"); }
+            mode.motor = motor;
+            mode.chase = chase;
+            mode.armMount = mount;
+
+            RobotAssemblySequence asm = root.GetComponent<RobotAssemblySequence>();
+            if (asm == null) { asm = root.AddComponent<RobotAssemblySequence>(); added.Add("RobotAssemblySequence"); }
+            asm.mode = mode;
+            asm.armMount = mount;
+            asm.chassisVisual = model;
+
+            if (mount != null && mount.localScale != Vector3.one)
+            {
+                mount.localScale = Vector3.one;       // baseSpace must stay unscaled
+                added.Add("ArmMount scale reset");
+            }
+
+            // A serialised value beats a changed code default. A prefab built before the camera lost its
+            // mouse orbit still carries whatever pitch the old orbit was left at, including values that
+            // put the camera under a machine that can now fall.
+            if (chase != null && (chase.pitch < 5f || chase.pitch > 70f))
+            {
+                chase.pitch = 20f;
+                added.Add("chase.pitch -> 20 (was outside the useful range)");
+            }
+
+            PrefabUtility.SaveAsPrefabAsset(root, PrefabPath);
+        }
+        finally
+        {
+            PrefabUtility.UnloadPrefabContents(root);
+        }
+
+        AssetDatabase.SaveAssets();
+        Debug.Log("[TrackedChassisBuilder] upgraded " + PrefabPath +
+                  (added.Count == 0 ? " - nothing was missing." : ":  " + string.Join(", ", added)));
+    }
+
+    // ============================================================== menu: anchor the work volume now
+
+    /// <summary>
+    /// Anchors the mounted arm's work volume to the chassis in the OPEN SCENE, right now, without
+    /// entering play mode.
+    ///
+    /// This is the fix for the one symptom that looks like a camera bug and is not: with baseSpace empty
+    /// the arm's aim plane is still deskHeight as an absolute WORLD height, so the mouse ray is
+    /// intersected against the old tabletop wherever the robot happens to be. The cursor and the
+    /// fingertip then disagree by however far the robot has driven, which reads exactly like the arm
+    /// "still using the old camera".
+    /// </summary>
+    [MenuItem("Tools/Tracked Robot/4. Anchor Arm Work Volume To Chassis (open scene)", false, 103)]
+    public static void AnchorWorkVolume()
+    {
+        RobotDriveMode mode = Object.FindFirstObjectByType<RobotDriveMode>();
+        if (mode == null)
+        {
+            Debug.LogError("[TrackedChassisBuilder] no RobotDriveMode in the open scene. Place " +
+                           PrefabPath + " first, or run menu item 3 to add the component.");
+            return;
+        }
+
+        RobotArmCursorIK ik = mode.ik != null ? mode.ik : Object.FindFirstObjectByType<RobotArmCursorIK>();
+        if (ik == null) { Debug.LogError("[TrackedChassisBuilder] no RobotArmCursorIK in the scene."); return; }
+        mode.ik = ik;
+        if (mode.armMount == null) mode.armMount = mode.transform.Find(MountName);
+
+        if (!mode.ArmIsMounted())
+        {
+            Debug.LogWarning("[TrackedChassisBuilder] '" + ik.name + "' is not parented under '" +
+                             mode.name + "', so its world-space desk numbers are still the correct ones. " +
+                             "Mount it first (menu item 2), or let RobotAssemblySequence do it in play mode.", ik);
+            return;
+        }
+
+        Undo.RecordObject(ik, "Anchor arm work volume");
+        float oldPlane = ik.WorkPlaneY;
+        mode.RetargetWorkVolume();
+        EditorUtility.SetDirty(ik);
+        UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(
+            UnityEditor.SceneManagement.EditorSceneManager.GetActiveScene());
+
+        Debug.Log("[TrackedChassisBuilder] anchored '" + ik.name + "' to '" +
+                  (ik.baseSpace != null ? ik.baseSpace.name : "<null>") + "'.\n" +
+                  "  aim plane world Y: " + oldPlane.ToString("F4") + " -> " + ik.WorkPlaneY.ToString("F4") +
+                  "   (and it now travels with the hull)\n" +
+                  "  rect " + ik.deskMinXZ + " .. " + ik.deskMaxXZ + " in mount space", ik);
+    }
+
+    // ========================================================================= menu: revive instance
+
+    /// <summary>
+    /// Puts the robot in the open scene back into a live, editable state.
+    ///
+    /// RobotAssemblySequence hides the unbuilt robot by switching off the Model and the behaviours. That
+    /// is correct at runtime, but those writes land on a PREFAB INSTANCE, and anything that persists them
+    /// - a scene saved at the wrong moment, an inspector edit, a prefab apply - leaves a robot that is
+    /// permanently switched off in the scene with no visible reason. Measured on this project: Model
+    /// activeSelf false, motor/animator/chase/driveMode all disabled, while the prefab asset had every
+    /// one of them enabled. Nothing about that state says "press G".
+    /// </summary>
+    [MenuItem("Tools/Tracked Robot/5. Revive Robot In Scene (undo a stuck 'not built yet' state)", false, 104)]
+    public static void ReviveInstance()
+    {
+        var asm = Object.FindFirstObjectByType<RobotAssemblySequence>();
+        if (asm == null)
+        {
+            Debug.LogError("[TrackedChassisBuilder] no RobotAssemblySequence in the open scene.");
+            return;
+        }
+
+        GameObject root = asm.gameObject;
+        var changed = new List<string>();
+
+        // In play mode the dirty/undo calls below throw, and any repair would be discarded on exit
+        // anyway - fix the real scene, not a copy of it that is about to be thrown away.
+        bool playing = Application.isPlaying;
+        if (!playing) Undo.RegisterFullObjectHierarchyUndo(root, "Revive tracked robot");
+
+        Transform model = root.transform.Find(ModelName);
+        if (model != null && !model.gameObject.activeSelf)
+        {
+            model.gameObject.SetActive(true);
+            changed.Add("Model activeSelf -> true");
+        }
+
+        foreach (Behaviour b in root.GetComponents<Behaviour>())
+        {
+            if (b.enabled) continue;
+            b.enabled = true;
+            changed.Add(b.GetType().Name + ".enabled -> true");
+        }
+        foreach (Collider c in root.GetComponents<Collider>())
+        {
+            if (c.enabled) continue;
+            c.enabled = true;
+            changed.Add(c.GetType().Name + ".enabled -> true");
+        }
+
+        if (!playing)
+        {
+            EditorUtility.SetDirty(root);
+            UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(
+                UnityEditor.SceneManagement.EditorSceneManager.GetActiveScene());
+        }
+        else
+        {
+            Debug.LogWarning("[TrackedChassisBuilder] you are in PLAY MODE - this repair will be discarded " +
+                             "when you stop. Exit play mode and run it again to make it stick.");
+        }
+
+        Debug.Log("[TrackedChassisBuilder] revived '" + root.name + "': " +
+                  (changed.Count == 0 ? "nothing was switched off." : string.Join(", ", changed)) +
+                  "\n  root scale " + root.transform.localScale.ToString("F3") +
+                  " - scale is fine, the work volume no longer depends on it.", root);
     }
 
     // ============================================================================ menu: diagnostics

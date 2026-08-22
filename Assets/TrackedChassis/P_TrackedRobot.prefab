@@ -44,7 +44,9 @@ GameObject:
   - component: {fileID: 6109690158896066856}
   - component: {fileID: 3640495118123742582}
   - component: {fileID: 669737482628118721}
+  - component: {fileID: 1506790145748433438}
   - component: {fileID: 3986296267945626700}
+  - component: {fileID: 1932391118680912472}
   m_Layer: 0
   m_Name: P_TrackedRobot
   m_TagString: Untagged
@@ -117,6 +119,11 @@ MonoBehaviour:
   groundProbeUp: 0.6
   groundProbeDown: 1.2
   groundSnapSpeed: 6
+  useGravity: 1
+  gravity: -9.81
+  maxFallSpeed: 25
+  maxStepDown: 0.12
+  noControlWhileAirborne: 1
   blockOnObstacles: 1
   obstacleMask:
     serializedVersion: 2
@@ -161,19 +168,12 @@ MonoBehaviour:
   active: 0
   pivotHeight: 0.78612685
   distance: 3.1200001
+  pitch: 20
   shoulderOffset: 0.25
   lookHeight: 0.15
-  mouseSensitivity: 0.14
-  invertY: 0
-  pitchMin: -25
-  pitchMax: 65
-  startPitch: 18
-  lockCursor: 1
-  recentreSpeed: 2.2
-  recentreDelay: 1.2
-  recentreMinSpeed: 0.15
+  speedPullBack: 0.6
   positionSmoothTime: 0.1
-  rotationSmoothTime: 0.05
+  bearingSmoothTime: 0.14
   avoidObstacles: 1
   obstacleMask:
     serializedVersion: 2
@@ -181,6 +181,32 @@ MonoBehaviour:
   probeRadius: 0.18
   minDistance: 0.90999997
   returnSpeed: 4
+  minHeightAbovePivot: -0.1
+  floorClearance: 0.25
+--- !u!114 &1506790145748433438
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3697955553715262697}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 35f481ddfeff3a444ba96b70afbc2a8c, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::RobotDriveMode
+  motor: {fileID: 6109690158896066856}
+  chase: {fileID: 669737482628118721}
+  ik: {fileID: 0}
+  gripper: {fileID: 0}
+  dock: {fileID: 0}
+  armMount: {fileID: 4031098435532684566}
+  startMode: 1
+  toggleKey: 3
+  retargetWorkVolumeOnAwake: 1
+  workVolumeReachFraction: 0.92
+  workPlaneAboveMount: 0.02
+  logStateChanges: 1
 --- !u!65 &3986296267945626700
 BoxCollider:
   m_ObjectHideFlags: 0
@@ -202,6 +228,38 @@ BoxCollider:
   serializedVersion: 3
   m_Size: {x: 0.81594217, y: 0.4361269, z: 1.3}
   m_Center: {x: 0, y: 0.21806344, z: -0.00044947863}
+--- !u!114 &1932391118680912472
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3697955553715262697}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9319dcfb9e584f94b844cc99e0c8ae0d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::RobotAssemblySequence
+  mode: {fileID: 1506790145748433438}
+  arm: {fileID: 0}
+  gripper: {fileID: 0}
+  dock: {fileID: 0}
+  armMount: {fileID: 4031098435532684566}
+  chassisVisual: {fileID: 3772182652936689077}
+  startDisassembled: 1
+  enterDriveModeAfter: 1
+  assembleKey: 21
+  showDebugButton: 1
+  fadeColor: {r: 0, g: 0, b: 0, a: 1}
+  fadeOutTime: 0.45
+  holdTime: 0.4
+  fadeInTime: 0.65
+  armHomeParent: {fileID: 0}
+  armHomePosition: {x: 0.284, y: 0.605, z: -0.6}
+  armHomeEuler: {x: 0, y: 70.4439, z: 0}
+  placeUnderArm: 1
+  dropHeight: 0
+  logStateChanges: 1
 --- !u!1001 &3734545525393060446
 PrefabInstance:
   m_ObjectHideFlags: 0
