@@ -1,11 +1,31 @@
 fileFormatVersion: 2
-guid: d6d2627af47f6ce4185fd33038c57c04
+guid: 17b47ef81039d324fb219cbb2dc1c05b
 ModelImporter:
   serializedVersion: 24501
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: models_characters_standard_common_human_eye_diffuse_5
+    second: {fileID: 2100000, guid: 44cbaf3609833c1419c2dfcc57a07fe4, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: models_characters_standard_grandpa_grandpa_body
+    second: {fileID: 2100000, guid: 67ec0fd02f1ca6f4c89a05098859ff0a, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: models_characters_standard_grandpa_grandpa_hair
+    second: {fileID: 2100000, guid: 1453668fc8461b84c85764cca6883962, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: models_characters_standard_grandpa_grandpa_head
+    second: {fileID: 2100000, guid: 02003e05bed70b0439fdc52835361c0a, type: 2}
   materials:
-    materialImportMode: 2
+    materialImportMode: 1
     materialName: 0
     materialSearch: 1
     materialLocation: 1
@@ -102,9 +122,9 @@ ModelImporter:
     skeletonHasParents: 1
   lastHumanDescriptionAvatarSource: {instanceID: 0}
   autoGenerateAvatarMappingIfUnspecified: 1
-  animationType: 2
+  animationType: 3
   humanoidOversampling: 1
-  avatarSetup: 0
+  avatarSetup: 1
   addHumanoidExtraRootOnlyWhenUsingAvatar: 1
   importBlendShapeDeformPercent: 1
   remapMaterialsIfMaterialImportModeIsNone: 0
