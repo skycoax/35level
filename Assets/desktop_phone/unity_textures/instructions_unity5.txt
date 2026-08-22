@@ -1,0 +1,17 @@
+Thank you for purchasing the phone!
+
+In this folder are the textures exported for Unity from Substance Painter 2. They are optimized for
+physically based rendering in Unity.
+
+Import the model and textures into Unity 5. Then create a new material using the standard shader.
+
+phone_AlbedoTransparency goes into the Albedo slot. Also make sure the color swatch next to 'Albedo' is set to pure white.
+phone_Occlusion goes into the Occlusion slot.
+phone_MetallicSmoothness goes into the Metallic slot.
+phone_Normal goes into the Normal slot. For the normal map, make sure the texture type is
+set to 'Normal map.' Do NOT check the checkbox that says 'Create from Grayscale.'
+
+Apply the material onto the mesh and you're ready to go!
+
+I used this video to set up my own Unity 5 test scene. It also explains how PBR works in Unity:
+https://www.youtube.com/watch?v=ypQ_VWWCnv4
