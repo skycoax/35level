@@ -3,6 +3,7 @@
     "rootNamespace": "",
     "references": [
         "RobotArm",
+        "TrackedChassis",
         "Unity.InputSystem"
     ],
     "includePlatforms": [

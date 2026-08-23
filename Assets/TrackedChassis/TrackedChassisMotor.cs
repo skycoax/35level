@@ -119,6 +119,9 @@ public class TrackedChassisMotor : MonoBehaviour
     [Header("Debug")]
     public bool drawGizmos = true;
     public bool logBlocking = false;
+    [Tooltip("The first time a movement key is held and the hull does not move, log exactly which of the " +
+             "four gates stopped it. Once per session, so it cannot flood.")]
+    public bool logWhyNotMoving = true;
 
     // ------------------------------------------------------------------ outputs
 
@@ -141,7 +144,7 @@ public class TrackedChassisMotor : MonoBehaviour
     float _speed, _yawRate, _vL, _vR;
     bool _blocked;
     float _vertVel;
-    bool _grounded = true, _landedThisFrame;
+    bool _grounded = true, _landedThisFrame, _explained;
     Vector3 _boxCentreLocal, _boxHalfLocal;
     readonly Collider[] _hits = new Collider[24];
     readonly RaycastHit[] _rayHits = new RaycastHit[8];
@@ -215,8 +218,32 @@ public class TrackedChassisMotor : MonoBehaviour
 
         _landedThisFrame = false;
 
+        // Raw input, read before driveEnabled can mask it - otherwise "no input" and "input refused"
+        // look identical from the outside, and those are the two most common reasons for a robot that
+        // will not move.
+        Keyboard kb = Keyboard.current;
+        bool anyKey = kb != null &&
+            (Held(forwardKey) || Held(backKey) || Held(steerLeftKey) || Held(steerRightKey) ||
+             (acceptArrowKeys && (kb.upArrowKey.isPressed || kb.downArrowKey.isPressed ||
+                                  kb.leftArrowKey.isPressed || kb.rightArrowKey.isPressed)));
+
         float throttle, steer;
         ReadInput(out throttle, out steer);
+
+        if (logWhyNotMoving && anyKey && !_explained)
+        {
+            _explained = true;
+            string why =
+                !driveEnabled ? "driveEnabled is FALSE - RobotDriveMode is in Work mode, or the assembly has not run" :
+                (noControlWhileAirborne && !_grounded) ? "the hull is AIRBORNE - the ground probe found nothing within " +
+                    (groundProbeUp + groundProbeDown).ToString("F2") + " m" :
+                _blocked ? "an obstacle box refused the move" :
+                "input reached the motor - if it still looks stuck, the hull IS moving and something else is wrong";
+            Debug.Log("[TrackedChassisMotor] key held, state: " + why +
+                      "\n  driveEnabled=" + driveEnabled + " grounded=" + _grounded + " blocked=" + _blocked +
+                      " speed=" + _speed.ToString("F3") + " vertVel=" + _vertVel.ToString("F3") +
+                      "\n  pos=" + transform.position.ToString("F3"), this);
+        }
 
         // Tracks in the air have nothing to bite on. Keep the momentum, refuse the input.
         if (noControlWhileAirborne && !_grounded) { throttle = 0f; steer = 0f; }
@@ -272,7 +299,7 @@ public class TrackedChassisMotor : MonoBehaviour
     {
         throttle = 0f;
         steer = 0f;
-        if (!driveEnabled) return;
+        if (!driveEnabled || GamePause.IsPaused) return;
 
         Keyboard k = Keyboard.current;
         if (k == null) return;
@@ -293,7 +320,17 @@ public class TrackedChassisMotor : MonoBehaviour
     /// <summary>Applies the pose if nothing solid is already there. Returns whether it was applied.</summary>
     bool TryPose(Vector3 pos, Quaternion rot)
     {
-        if (blockOnObstacles && Overlaps(pos, rot)) return false;
+        if (blockOnObstacles && Overlaps(pos, rot))
+        {
+            // ESCAPE HATCH. This mover vetoes, it does not depenetrate: it can only ever refuse to
+            // ENTER an overlapping pose. That is sound while the pose we are standing in is itself
+            // legal - and a dead end the moment it is not. If the chassis ever ends up inside
+            // something (a door swung shut on it, a collider was built where it was parked, it was
+            // dropped into geometry) then every candidate overlaps, all three fallbacks below fail,
+            // speed and yaw are zeroed, and the machine is frozen for the rest of the session with no
+            // input that can free it. Being stuck is exactly when the driver has to be let through.
+            if (!Overlaps(transform.position, transform.rotation)) return false;
+        }
         transform.SetPositionAndRotation(pos, rot);
         return true;
     }

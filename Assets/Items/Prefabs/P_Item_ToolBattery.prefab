@@ -1,0 +1,172 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1001 &7796678872116260379
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: -8679921383154817045, guid: 1235c2febedc410589a7c3ca5c6adc31, type: 3}
+      propertyPath: m_LocalScale.x
+      value: 0.058
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 1235c2febedc410589a7c3ca5c6adc31, type: 3}
+      propertyPath: m_LocalScale.y
+      value: 0.058
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 1235c2febedc410589a7c3ca5c6adc31, type: 3}
+      propertyPath: m_LocalScale.z
+      value: 0.058
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 1235c2febedc410589a7c3ca5c6adc31, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 1235c2febedc410589a7c3ca5c6adc31, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 1235c2febedc410589a7c3ca5c6adc31, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 1235c2febedc410589a7c3ca5c6adc31, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 1235c2febedc410589a7c3ca5c6adc31, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 1235c2febedc410589a7c3ca5c6adc31, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 1235c2febedc410589a7c3ca5c6adc31, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 1235c2febedc410589a7c3ca5c6adc31, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 1235c2febedc410589a7c3ca5c6adc31, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 1235c2febedc410589a7c3ca5c6adc31, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 919132149155446097, guid: 1235c2febedc410589a7c3ca5c6adc31, type: 3}
+      propertyPath: m_Name
+      value: P_Item_ToolBattery
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 1235c2febedc410589a7c3ca5c6adc31, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 7202949314556729495}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 1235c2febedc410589a7c3ca5c6adc31, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 2715529345177767831}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 1235c2febedc410589a7c3ca5c6adc31, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 2304855413193528833}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 1235c2febedc410589a7c3ca5c6adc31, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 4324615466829933114}
+  m_SourcePrefab: {fileID: 100100000, guid: 1235c2febedc410589a7c3ca5c6adc31, type: 3}
+--- !u!1 &6985707483658801994 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 919132149155446097, guid: 1235c2febedc410589a7c3ca5c6adc31, type: 3}
+  m_PrefabInstance: {fileID: 7796678872116260379}
+  m_PrefabAsset: {fileID: 0}
+--- !u!65 &7202949314556729495
+BoxCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6985707483658801994}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Size: {x: 0.90000004, y: 0.90000004, z: 1.2000002}
+  m_Center: {x: 0, y: 0.45000002, z: 0}
+--- !u!54 &2715529345177767831
+Rigidbody:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6985707483658801994}
+  serializedVersion: 5
+  m_Mass: 0.22
+  m_LinearDamping: 0
+  m_AngularDamping: 0.05
+  m_CenterOfMass: {x: 0, y: 0, z: 0}
+  m_InertiaTensor: {x: 1, y: 1, z: 1}
+  m_InertiaRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ImplicitCom: 1
+  m_ImplicitTensor: 1
+  m_UseGravity: 1
+  m_IsKinematic: 0
+  m_Interpolate: 1
+  m_Constraints: 0
+  m_CollisionDetection: 2
+--- !u!114 &2304855413193528833
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6985707483658801994}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ef557c24d69fd354da2a3e3c0bd1483a, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: RobotArm::Grabbable
+  allowGrab: 1
+  widthOverride: 0
+  gripOffsetLocal: {x: 0, y: 0, z: 0}
+  sleepWhenIdle: 1
+  awakeSeconds: 4
+  settleGrace: 4
+  restSpeed: 0.05
+  allowHighlight: 1
+  highlightMultiply: {r: 1.55, g: 1.55, b: 1.15, a: 1}
+--- !u!114 &4324615466829933114
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6985707483658801994}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: cbd3a22140092c342ba58281798a34e7, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: RobotArm::InventoryItem
+  displayName: Tool Battery
+  icon: {fileID: 0}
+  grams: 220

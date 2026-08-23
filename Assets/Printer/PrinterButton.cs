@@ -411,13 +411,13 @@ public class PrinterButton : MonoBehaviour
     /// </summary>
     static bool MouseClickedThisFrame()
     {
-        Mouse m = Mouse.current;
+        Mouse m = GamePause.IsPaused ? null : Mouse.current;
         return m != null && m.leftButton.wasPressedThisFrame;
     }
 
     static bool MouseHeld()
     {
-        Mouse m = Mouse.current;
+        Mouse m = GamePause.IsPaused ? null : Mouse.current;
         return m != null && m.leftButton.isPressed;
     }
 

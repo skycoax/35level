@@ -547,6 +547,16 @@ public class RobotArmGripper : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// The grip BUTTON as this component read it this frame - not the state machine, and not whether
+    /// anything is actually held. Exposed for interactors that are driven by the claw but are not
+    /// props: a cabinet door is opened by closing the jaw on its handle and pulling, and that handle
+    /// is deliberately NOT a Grabbable (see PanelHandle), so it cannot learn the intent any other way.
+    /// Reading the mouse a second time would desynchronise on the pause and blocked-grab rules that
+    /// ReadGrip() applies here.
+    /// </summary>
+    public bool GripInputHeld { get { return _gripHeld; } }
+
     /// <summary>The anchor a held prop is parented to. Null before Awake.</summary>
     public Transform GripAnchor { get { return _gripAnchor; } }
     /// <summary>Smoothed gripper linear velocity, m/s - what a released prop is handed.</summary>
@@ -1113,6 +1123,9 @@ public class RobotArmGripper : MonoBehaviour
     // ======================================================================================== input
     bool ReadGripButton()
     {
+        // Same contract as an unplugged mouse: hold, do not release. Pausing must not drop a prop.
+        if (GamePause.IsPaused) return _gripHeld;
+
         Mouse mouse = Mouse.current;
         if (mouse == null)
         {
@@ -1168,7 +1181,7 @@ public class RobotArmGripper : MonoBehaviour
         }
         _warnedNoCamera = false;
 
-        Mouse mouse = Mouse.current;
+        Mouse mouse = GamePause.IsPaused ? null : Mouse.current;
         if (mouse == null) return false;
 
         Vector2 screen = mouse.position.ReadValue();

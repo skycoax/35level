@@ -55,46 +55,35 @@ public static class RobotArmMeshSurgery
         if (src == null) { Debug.LogError("[RobotArmMeshSurgery] renderer has no mesh."); return; }
 
         // ---- raycast the CURRENT pose ------------------------------------------------------------
-        // BakeMesh gives the mesh as it is actually posed right now, which is what is on screen and
-        // therefore what "the thing in the middle of the view" means. Raycasting the bind pose would
-        // hit whatever happens to be at that spot with the arm folded flat.
-        UnityEngine.Mesh baked = new UnityEngine.Mesh();
-        smr.BakeMesh(baked, true);
-
-        var probe = new GameObject("[MeshSurgery] probe");
-        probe.hideFlags = HideFlags.HideAndDontSave;
-        probe.transform.SetPositionAndRotation(smr.transform.position, smr.transform.rotation);
-        probe.transform.localScale = Vector3.one;
-        var mc = probe.AddComponent<MeshCollider>();
-        mc.sharedMesh = baked;
-
-        int triIndex = -1;
+        // Skinned by hand rather than through BakeMesh + a MeshCollider. BakeMesh returns the mesh in a
+        // space that depends on the root bone rather than on the renderer's transform, so a collider
+        // placed at the renderer sits somewhere else entirely and every ray misses - which is exactly
+        // what happened the first time this was written. Linear blend skinning is four lines and its
+        // frame is not in question: bone.localToWorldMatrix * bindpose puts a vertex in WORLD space.
+        Vector3[] world = SkinToWorld(smr, src);
         Ray ray = sv.camera.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
-        RaycastHit hit;
-        if (mc.Raycast(ray, out hit, 1000f)) triIndex = hit.triangleIndex;
 
-        Object.DestroyImmediate(probe);
-        Object.DestroyImmediate(baked);
+        int seed = -1;
+        float bestT = float.MaxValue;
+        for (int s = 0; s < src.subMeshCount; s++)
+        {
+            int[] t = src.GetTriangles(s);
+            for (int k = 0; k < t.Length; k += 3)
+            {
+                float dist;
+                if (!RayTriangle(ray, world[t[k]], world[t[k + 1]], world[t[k + 2]], out dist)) continue;
+                if (dist >= bestT) continue;
+                bestT = dist;
+                seed = t[k];
+            }
+        }
 
-        if (triIndex < 0)
+        if (seed < 0)
         {
             Debug.LogWarning("[RobotArmMeshSurgery] nothing of the arm is at the centre of the Scene view. " +
                              "Aim the crosshair at the piece you want removed and run this again.");
             return;
         }
-
-        // ---- which submesh and which three vertices was that? --------------------------------------
-        int sub = -1, localTri = triIndex;
-        for (int s = 0; s < src.subMeshCount; s++)
-        {
-            int count = (int)(src.GetIndexCount(s) / 3);
-            if (localTri < count) { sub = s; break; }
-            localTri -= count;
-        }
-        if (sub < 0) { Debug.LogError("[RobotArmMeshSurgery] triangle index out of range."); return; }
-
-        int[] subTris = src.GetTriangles(sub);
-        int seed = subTris[localTri * 3];
 
         // ---- the island that triangle belongs to ---------------------------------------------------
         int[] parent = BuildIslands(src);
@@ -175,6 +164,50 @@ public static class RobotArmMeshSurgery
         if (smr == null) smr = ik.GetComponentInChildren<SkinnedMeshRenderer>(true);
         if (smr == null) { Debug.LogError("[RobotArmMeshSurgery] no SkinnedMeshRenderer under the arm."); return false; }
         return true;
+    }
+
+    /// <summary>Linear blend skinning to WORLD space, for the pose the rig is in right now.</summary>
+    static Vector3[] SkinToWorld(SkinnedMeshRenderer smr, UnityEngine.Mesh m)
+    {
+        Vector3[] v = m.vertices;
+        BoneWeight[] w = m.boneWeights;
+        Matrix4x4[] bind = m.bindposes;
+        Transform[] bones = smr.bones;
+
+        Matrix4x4[] skin = new Matrix4x4[bones.Length];
+        for (int i = 0; i < bones.Length; i++)
+            skin[i] = (bones[i] != null ? bones[i].localToWorldMatrix : Matrix4x4.identity) * bind[i];
+
+        Vector3[] outp = new Vector3[v.Length];
+        for (int i = 0; i < v.Length; i++)
+        {
+            BoneWeight b = w[i];
+            Vector3 q = skin[b.boneIndex0].MultiplyPoint3x4(v[i]) * b.weight0;
+            if (b.weight1 > 0f) q += skin[b.boneIndex1].MultiplyPoint3x4(v[i]) * b.weight1;
+            if (b.weight2 > 0f) q += skin[b.boneIndex2].MultiplyPoint3x4(v[i]) * b.weight2;
+            if (b.weight3 > 0f) q += skin[b.boneIndex3].MultiplyPoint3x4(v[i]) * b.weight3;
+            outp[i] = q;
+        }
+        return outp;
+    }
+
+    /// <summary>Moller-Trumbore. Two-sided on purpose: the cut pieces are open shells.</summary>
+    static bool RayTriangle(Ray ray, Vector3 a, Vector3 b, Vector3 c, out float dist)
+    {
+        dist = 0f;
+        Vector3 e1 = b - a, e2 = c - a;
+        Vector3 h = Vector3.Cross(ray.direction, e2);
+        float det = Vector3.Dot(e1, h);
+        if (det > -1e-9f && det < 1e-9f) return false;
+        float inv = 1f / det;
+        Vector3 s = ray.origin - a;
+        float u = Vector3.Dot(s, h) * inv;
+        if (u < 0f || u > 1f) return false;
+        Vector3 q = Vector3.Cross(s, e1);
+        float vv = Vector3.Dot(ray.direction, q) * inv;
+        if (vv < 0f || u + vv > 1f) return false;
+        dist = Vector3.Dot(e2, q) * inv;
+        return dist > 1e-5f;
     }
 
     static int Find(int[] p, int a) { while (p[a] != a) { p[a] = p[p[a]]; a = p[a]; } return a; }

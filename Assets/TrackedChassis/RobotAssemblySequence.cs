@@ -62,6 +62,23 @@ public class RobotAssemblySequence : MonoBehaviour
     [Tooltip("Enter drive mode as soon as the robot exists.")]
     public bool enterDriveModeAfter = true;
 
+    [Header("Trigger: clicking the printed tracks")]
+    [Tooltip("Clicking the part the printer produced runs the same sequence the key does. This is the " +
+             "scripted path: print the tracks, click them, the robot exists.")]
+    public bool assembleOnClickingPart = true;
+    [Tooltip("Name prefix the printer gives its finished parts. Matched with StartsWith, so 'Printed_' " +
+             "catches 'Printed_TRACKS'. Deliberately a name and not a type reference: the chassis " +
+             "assembly has no business depending on the printer assembly just to notice a click.")]
+    public string printedPartPrefix = "Printed_";
+    [Tooltip("Camera the click ray is cast through. Empty uses Camera.main.")]
+    public Camera clickCamera;
+    [Tooltip("How far the click ray reaches, metres.")]
+    public float clickRange = 100f;
+    [Tooltip("ON: the robot stands up where the clicked part was lying, and the arm travels to it. " +
+             "OFF (default): the chassis comes to the ARM instead and the arm never moves. The printed " +
+             "part is consumed either way.")]
+    public bool assembleWhereThePartStands = false;
+
     [Header("Debug trigger")]
     [Tooltip("Key that runs the sequence. None disables the key and leaves only the on-screen button.")]
     public Key assembleKey = Key.G;
@@ -84,6 +101,10 @@ public class RobotAssemblySequence : MonoBehaviour
              "'Capture Arm Home' to re-read it from wherever the arm is sitting right now.")]
     public Vector3 armHomePosition = new Vector3(0.2840f, 0.6050f, -0.6000f);
     public Vector3 armHomeEuler = new Vector3(0f, 70.4439f, 0f);
+    [Tooltip("Read the home pose off the arm as the scene actually has it, instead of trusting the three " +
+             "fields above. On by default: where you left the arm in the editor is where it should still " +
+             "be one frame after pressing Play.")]
+    public bool captureArmHomeFromScene = true;
 
     [Header("Placement")]
     [Tooltip("Where the chassis appears, relative to the arm's own position, in the arm's ground plane. " +
@@ -172,6 +193,18 @@ public class RobotAssemblySequence : MonoBehaviour
     void CaptureHome()
     {
         if (arm == null || _homeCaptured) return;
+
+        // Take the pose the arm ACTUALLY has in the scene as its home, unless it is already mounted
+        // (in which case the deck is not a home to come back to). This is what makes the serialised
+        // fields a fallback rather than an authority, so moving the arm in the editor is enough - no
+        // "capture" step to forget, and nothing jumps on Play.
+        if (captureArmHomeFromScene && !(armMount != null && arm.transform.IsChildOf(armMount)))
+        {
+            Transform at = arm.transform;
+            armHomeParent = at.parent;
+            armHomePosition = armHomeParent == null ? at.position : at.localPosition;
+            armHomeEuler = (armHomeParent == null ? at.rotation : at.localRotation).eulerAngles;
+        }
 
         _homeBaseSpace = arm.baseSpace;
         _homeDeskHeight = arm.deskHeight;
@@ -289,16 +322,63 @@ public class RobotAssemblySequence : MonoBehaviour
 
         Transform t = arm.transform;
 
-        // ---- place the chassis, if it is not already somewhere sensible ----
-        if (placeUnderArm && !initial)
+        // ---- where the machine comes together ----------------------------------------------------
+        // Consuming the printed part is separate from deciding WHERE the robot ends up. The part is
+        // always eaten - it became the robot, it must not also still be lying around - but by default
+        // the chassis comes to the ARM rather than the arm going to the chassis. The arm is the thing
+        // the player has been working with and looking at; teleporting it across the room to meet a
+        // crate reads as losing it.
+        if (!initial)
         {
-            Vector3 p = t.position;
-            p.y = 0f;
-            transform.position = p + Vector3.up * Mathf.Max(0f, dropHeight);
-        }
-        else if (dropHeight > 0f && !initial)
-        {
-            transform.position += Vector3.up * dropHeight;
+            Vector3 stand;
+            bool haveStand = false;
+
+            if (assembleWhereThePartStands && _clickedPart != null)
+            {
+                Bounds pb;
+                stand = WorldBounds(_clickedPart.transform, out pb)
+                    ? new Vector3(pb.center.x, pb.min.y, pb.center.z)
+                    : _clickedPart.transform.position;
+                haveStand = true;
+            }
+            else if (placeUnderArm)
+            {
+                // The chassis STANDS ON whatever the arm was standing on, and the arm is then re-seated
+                // on the deck a few lines below. Two things this gets right that the obvious versions do
+                // not: the probe starts ABOVE the arm rather than at its origin, because this arm's
+                // origin sits BELOW the tabletop it works on - a ray from there misses the desk entirely
+                // and reports the floor, which is how the robot ended up assembling underneath the desk
+                // and then had nothing to drive on. And the chassis is placed by its own UNDERSIDE, so a
+                // deck taller than the arm's base does not bury it in the table.
+                Bounds ab;
+                bool haveArm = WorldBounds(t, out ab);
+                float from = haveArm ? ab.max.y + 0.10f : t.position.y + 0.50f;
+
+                float surfaceY = 0f;
+                RaycastHit hit;
+                if (Physics.Raycast(new Vector3(t.position.x, from, t.position.z), Vector3.down,
+                                    out hit, from + 4f, ~0, QueryTriggerInteraction.Ignore)
+                    && !hit.collider.transform.IsChildOf(t) && !hit.collider.transform.IsChildOf(transform))
+                    surfaceY = hit.point.y;
+
+                Bounds cb;
+                float underside = WorldBounds(transform, out cb) ? cb.min.y : transform.position.y;
+                float rootAboveUnderside = transform.position.y - underside;
+
+                stand = new Vector3(t.position.x, surfaceY + rootAboveUnderside, t.position.z);
+                haveStand = true;
+
+                if (logStateChanges)
+                    Debug.Log("[RobotAssemblySequence] arm stands on '" +
+                              (hit.collider != null ? hit.collider.name : "<nothing>") + "' at y=" +
+                              surfaceY.ToString("F3") + " - chassis placed there.", this);
+            }
+            else stand = transform.position;
+
+            if (haveStand) transform.position = stand + Vector3.up * Mathf.Max(0f, dropHeight);
+            else if (dropHeight > 0f) transform.position += Vector3.up * dropHeight;
+
+            if (_clickedPart != null) { Destroy(_clickedPart); _clickedPart = null; }
         }
 
         // ---- bolt the arm on ----
@@ -344,10 +424,17 @@ public class RobotAssemblySequence : MonoBehaviour
 
         Transform t = arm.transform;
 
-        t.SetParent(armHomeParent, false);
-        Quaternion rot = Quaternion.Euler(armHomeEuler);
-        if (armHomeParent == null) t.SetPositionAndRotation(armHomePosition, rot);
-        else { t.localPosition = armHomePosition; t.localRotation = rot; }
+        // NOT on the startup pass. Pressing Play must never move anything: whatever pose the arm was
+        // left in inside the editor IS its home, by definition, and teleporting it to a serialised
+        // "home" recorded at some earlier point is indistinguishable from the scene being corrupted.
+        // The stored pose is for RETURNING here after an assembly, which is a real transition.
+        if (!initial)
+        {
+            t.SetParent(armHomeParent, false);
+            Quaternion rot = Quaternion.Euler(armHomeEuler);
+            if (armHomeParent == null) t.SetPositionAndRotation(armHomePosition, rot);
+            else { t.localPosition = armHomePosition; t.localRotation = rot; }
+        }
 
         if (_homeCaptured)
         {
@@ -408,10 +495,48 @@ public class RobotAssemblySequence : MonoBehaviour
     void Update()
     {
         if (_running != null) return;
-        Keyboard k = Keyboard.current;
-        if (k == null || assembleKey == Key.None) return;
-        if (k[assembleKey].wasPressedThisFrame) Toggle();
+
+        Keyboard k = GamePause.IsPaused ? null : Keyboard.current;
+        if (k != null && assembleKey != Key.None && k[assembleKey].wasPressedThisFrame) { Toggle(); return; }
+
+        if (assembleOnClickingPart && !_assembled) TryClickPart();
     }
+
+    /// <summary>
+    /// Left-click on a finished printed part runs the assembly. Identified by name prefix rather than by
+    /// asking the printer, so this file stays inside the TrackedChassis assembly - a click handler is
+    /// not a reason to make the whole chassis system recompile whenever the printer changes.
+    /// </summary>
+    void TryClickPart()
+    {
+        Mouse m = GamePause.IsPaused ? null : Mouse.current;
+        if (m == null || !m.leftButton.wasPressedThisFrame) return;
+
+        Camera cam = clickCamera != null ? clickCamera : Camera.main;
+        if (cam == null) return;
+
+        Vector2 sp = m.position.ReadValue();
+        if (float.IsNaN(sp.x) || float.IsNaN(sp.y)) return;
+
+        RaycastHit hit;
+        if (!Physics.Raycast(cam.ScreenPointToRay(sp), out hit, clickRange, ~0, QueryTriggerInteraction.Ignore))
+            return;
+
+        Transform t = hit.collider.transform;
+        Transform part = null;
+        for (Transform p = t; p != null; p = p.parent)
+        {
+            if (!string.IsNullOrEmpty(printedPartPrefix) && p.name.StartsWith(printedPartPrefix))
+            { part = p; break; }
+        }
+        if (part == null) return;
+
+        _clickedPart = part.gameObject;
+        if (logStateChanges) Debug.Log("[RobotAssemblySequence] clicked '" + part.name + "' - assembling", this);
+        Assemble();
+    }
+
+    GameObject _clickedPart;
 
     // ------------------------------------------------------------------ overlay
 

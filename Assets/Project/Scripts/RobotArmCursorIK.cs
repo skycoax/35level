@@ -675,7 +675,7 @@ public class RobotArmCursorIK : MonoBehaviour
         if (cam == null || !cam.isActiveAndEnabled) { cam = Camera.main; targetCamera = cam; }
         if (cam == null) return;
 
-        Mouse mouse = Mouse.current;
+        Mouse mouse = GamePause.IsPaused ? null : Mouse.current;
         if (mouse == null) return;
 
         // A locked cursor pins mouse.position to the screen centre. Deriving a work height from that
@@ -1061,6 +1061,9 @@ public class RobotArmCursorIK : MonoBehaviour
             return;
         }
         _warnedNoCamera = false;
+
+        // Ahead of the device read: a null mouse warns below, and a pause is not a missing mouse.
+        if (GamePause.IsPaused) return;
 
         // NEW INPUT SYSTEM ONLY. UnityEngine.Input.mousePosition throws InvalidOperationException in
         // this project (activeInputHandler = 1), so it must never appear here.

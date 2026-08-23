@@ -1,0 +1,1124 @@
+fileFormatVersion: 2
+guid: f44db4508c066ce4092f2023d4f1bcf5
+ModelImporter:
+  serializedVersion: 24501
+  internalIDToNameTable: []
+  externalObjects: {}
+  materials:
+    materialImportMode: 2
+    materialName: 0
+    materialSearch: 1
+    materialLocation: 1
+    searchTexturesGlobally: 0
+  animations:
+    legacyGenerateAnimations: 4
+    bakeSimulation: 0
+    resampleCurves: 1
+    optimizeGameObjects: 0
+    removeConstantScaleCurves: 0
+    motionNodeName: 
+    animationImportErrors: 
+    animationImportWarnings: 
+    animationRetargetingWarnings: 
+    animationDoRetargetingWarnings: 0
+    importAnimatedCustomProperties: 0
+    importConstraints: 0
+    animationCompression: 1
+    animationRotationError: 0.5
+    animationPositionError: 0.5
+    animationScaleError: 0.5
+    animationWrapMode: 0
+    extraExposedTransformPaths: []
+    extraUserProperties: []
+    clipAnimations:
+    - serializedVersion: 16
+      name: Laying Sleeping
+      takeName: mixamo.com
+      internalID: -203655887218126122
+      firstFrame: 0
+      lastFrame: 101
+      wrapMode: 0
+      orientationOffsetY: 0
+      level: 0
+      cycleOffset: 0
+      loop: 0
+      hasAdditiveReferencePose: 0
+      loopTime: 1
+      loopBlend: 0
+      loopBlendOrientation: 0
+      loopBlendPositionY: 0
+      loopBlendPositionXZ: 0
+      keepOriginalOrientation: 0
+      keepOriginalPositionY: 1
+      keepOriginalPositionXZ: 0
+      heightFromFeet: 0
+      mirror: 0
+      bodyMask: 01000000010000000100000001000000010000000100000001000000010000000100000001000000010000000100000001000000
+      curves: []
+      events: []
+      transformMask: []
+      maskType: 3
+      maskSource: {instanceID: 0}
+      additiveReferencePoseFrame: 0
+    isReadable: 0
+  meshes:
+    lODScreenPercentages: []
+    globalScale: 1
+    meshCompression: 0
+    addColliders: 0
+    useSRGBMaterialColor: 1
+    sortHierarchyByName: 1
+    importPhysicalCameras: 1
+    importVisibility: 1
+    importBlendShapes: 1
+    importCameras: 1
+    importLights: 1
+    nodeNameCollisionStrategy: 1
+    fileIdsGeneration: 2
+    swapUVChannels: 0
+    generateSecondaryUV: 0
+    useFileUnits: 1
+    keepQuads: 0
+    weldVertices: 1
+    bakeAxisConversion: 0
+    preserveHierarchy: 0
+    skinWeightsMode: 0
+    maxBonesPerVertex: 4
+    minBoneWeight: 0.001
+    optimizeBones: 1
+    generateMeshLods: 0
+    meshLodGenerationFlags: 0
+    maximumMeshLod: -1
+    importUVs: -1
+    importVertexColors: 1
+    meshOptimizationFlags: -1
+    indexFormat: 0
+    secondaryUVAngleDistortion: 8
+    secondaryUVAreaDistortion: 15.000001
+    secondaryUVHardAngle: 88
+    secondaryUVMarginMethod: 1
+    secondaryUVMinLightmapResolution: 40
+    secondaryUVMinObjectScale: 1
+    secondaryUVPackMargin: 4
+    useFileScale: 1
+    strictVertexDataChecks: 0
+  tangentSpace:
+    normalSmoothAngle: 60
+    normalImportMode: 0
+    tangentImportMode: 3
+    normalCalculationMode: 4
+    legacyComputeAllNormalsFromSmoothingGroupsWhenMeshHasBlendShapes: 0
+    blendShapeNormalImportMode: 1
+    normalSmoothingSource: 0
+    calculateBlendshapeNormalsDeltaFromImportedNormals: 0
+  referencedClips: []
+  importAnimation: 1
+  humanDescription:
+    serializedVersion: 3
+    human:
+    - boneName: ValveBiped.Bip01_Pelvis
+      humanName: Hips
+      limit:
+        min: {x: 0, y: 0, z: 0}
+        max: {x: 0, y: 0, z: 0}
+        value: {x: 0, y: 0, z: 0}
+        length: 0
+        modified: 0
+    - boneName: ValveBiped.Bip01_L_Thigh
+      humanName: LeftUpperLeg
+      limit:
+        min: {x: -60, y: -60, z: -90}
+        max: {x: 60, y: 60, z: 50}
+        value: {x: 0, y: 0, z: 0}
+        length: 0
+        modified: 0
+    - boneName: ValveBiped.Bip01_R_Thigh
+      humanName: RightUpperLeg
+      limit:
+        min: {x: -60, y: -60, z: -90}
+        max: {x: 60, y: 60, z: 50}
+        value: {x: 0, y: 0, z: 0}
+        length: 0
+        modified: 0
+    - boneName: ValveBiped.Bip01_L_Calf
+      humanName: LeftLowerLeg
+      limit:
+        min: {x: -90, y: 0, z: -80}
+        max: {x: 90, y: 0, z: 80}
+        value: {x: 0, y: 0, z: 0}
+        length: 0
+        modified: 0
+    - boneName: ValveBiped.Bip01_R_Calf
+      humanName: RightLowerLeg
+      limit:
+        min: {x: -90, y: 0, z: -80}
+        max: {x: 90, y: 0, z: 80}
+        value: {x: 0, y: 0, z: 0}
+        length: 0
+        modified: 0
+    - boneName: ValveBiped.Bip01_L_Foot
+      humanName: LeftFoot
+      limit:
+        min: {x: 0, y: -30, z: -50}
+        max: {x: 0, y: 30, z: 50}
+        value: {x: 0, y: 0, z: 0}
+        length: 0
+        modified: 0
+    - boneName: ValveBiped.Bip01_R_Foot
+      humanName: RightFoot
+      limit:
+        min: {x: 0, y: -30, z: -50}
+        max: {x: 0, y: 30, z: 50}
+        value: {x: 0, y: 0, z: 0}
+        length: 0
+        modified: 0
+    - boneName: ValveBiped.Bip01_Spine
+      humanName: Spine
+      limit:
+        min: {x: -40, y: -40, z: -40}
+        max: {x: 40, y: 40, z: 40}
+        value: {x: 0, y: 0, z: 0}
+        length: 0
+        modified: 0
+    - boneName: ValveBiped.Bip01_Spine1
+      humanName: Chest
+      limit:
+        min: {x: -40, y: -40, z: -40}
+        max: {x: 40, y: 40, z: 40}
+        value: {x: 0, y: 0, z: 0}
+        length: 0
+        modified: 0
+    - boneName: ValveBiped.Bip01_Neck1
+      humanName: Neck
+      limit:
+        min: {x: -40, y: -40, z: -40}
+        max: {x: 40, y: 40, z: 40}
+        value: {x: 0, y: 0, z: 0}
+        length: 0
+        modified: 0
+    - boneName: ValveBiped.Bip01_Head1
+      humanName: Head
+      limit:
+        min: {x: -40, y: -40, z: -40}
+        max: {x: 40, y: 40, z: 40}
+        value: {x: 0, y: 0, z: 0}
+        length: 0
+        modified: 0
+    - boneName: ValveBiped.Bip01_L_Clavicle
+      humanName: LeftShoulder
+      limit:
+        min: {x: 0, y: -15, z: -15}
+        max: {x: 0, y: 15, z: 30}
+        value: {x: 0, y: 0, z: 0}
+        length: 0
+        modified: 0
+    - boneName: ValveBiped.Bip01_R_Clavicle
+      humanName: RightShoulder
+      limit:
+        min: {x: 0, y: -15, z: -15}
+        max: {x: 0, y: 15, z: 30}
+        value: {x: 0, y: 0, z: 0}
+        length: 0
+        modified: 0
+    - boneName: ValveBiped.Bip01_L_UpperArm
+      humanName: LeftUpperArm
+      limit:
+        min: {x: -90, y: -100, z: -60}
+        max: {x: 90, y: 100, z: 100}
+        value: {x: 0, y: 0, z: 0}
+        length: 0
+        modified: 0
+    - boneName: ValveBiped.Bip01_R_UpperArm
+      humanName: RightUpperArm
+      limit:
+        min: {x: -90, y: -100, z: -60}
+        max: {x: 90, y: 100, z: 100}
+        value: {x: 0, y: 0, z: 0}
+        length: 0
+        modified: 0
+    - boneName: ValveBiped.Bip01_L_Forearm
+      humanName: LeftLowerArm
+      limit:
+        min: {x: -90, y: 0, z: -80}
+        max: {x: 90, y: 0, z: 80}
+        value: {x: 0, y: 0, z: 0}
+        length: 0
+        modified: 0
+    - boneName: ValveBiped.Bip01_R_Forearm
+      humanName: RightLowerArm
+      limit:
+        min: {x: -90, y: 0, z: -80}
+        max: {x: 90, y: 0, z: 80}
+        value: {x: 0, y: 0, z: 0}
+        length: 0
+        modified: 0
+    - boneName: ValveBiped.Bip01_L_Hand
+      humanName: LeftHand
+      limit:
+        min: {x: 0, y: -40, z: -80}
+        max: {x: 0, y: 40, z: 80}
+        value: {x: 0, y: 0, z: 0}
+        length: 0
+        modified: 0
+    - boneName: ValveBiped.Bip01_R_Hand
+      humanName: RightHand
+      limit:
+        min: {x: 0, y: -40, z: -80}
+        max: {x: 0, y: 40, z: 80}
+        value: {x: 0, y: 0, z: 0}
+        length: 0
+        modified: 0
+    - boneName: ValveBiped.Bip01_L_Toe0
+      humanName: LeftToes
+      limit:
+        min: {x: 0, y: 0, z: -50}
+        max: {x: 0, y: 0, z: 50}
+        value: {x: 0, y: 0, z: 0}
+        length: 0
+        modified: 0
+    - boneName: ValveBiped.Bip01_R_Toe0
+      humanName: RightToes
+      limit:
+        min: {x: 0, y: 0, z: -50}
+        max: {x: 0, y: 0, z: 50}
+        value: {x: 0, y: 0, z: 0}
+        length: 0
+        modified: 0
+    - boneName: ValveBiped.Bip01_L_Finger0
+      humanName: Left Thumb Proximal
+      limit:
+        min: {x: 0, y: -25, z: -20}
+        max: {x: 0, y: 25, z: 20}
+        value: {x: 0, y: 0, z: 0}
+        length: 0
+        modified: 0
+    - boneName: ValveBiped.Bip01_L_Finger01
+      humanName: Left Thumb Intermediate
+      limit:
+        min: {x: 0, y: 0, z: -40}
+        max: {x: 0, y: 0, z: 35}
+        value: {x: 0, y: 0, z: 0}
+        length: 0
+        modified: 0
+    - boneName: ValveBiped.Bip01_L_Finger02
+      humanName: Left Thumb Distal
+      limit:
+        min: {x: 0, y: 0, z: -40}
+        max: {x: 0, y: 0, z: 35}
+        value: {x: 0, y: 0, z: 0}
+        length: 0
+        modified: 0
+    - boneName: ValveBiped.Bip01_L_Finger1
+      humanName: Left Index Proximal
+      limit:
+        min: {x: 0, y: -20, z: -50}
+        max: {x: 0, y: 20, z: 50}
+        value: {x: 0, y: 0, z: 0}
+        length: 0
+        modified: 0
+    - boneName: ValveBiped.Bip01_L_Finger11
+      humanName: Left Index Intermediate
+      limit:
+        min: {x: 0, y: 0, z: -45}
+        max: {x: 0, y: 0, z: 45}
+        value: {x: 0, y: 0, z: 0}
+        length: 0
+        modified: 0
+    - boneName: ValveBiped.Bip01_L_Finger12
+      humanName: Left Index Distal
+      limit:
+        min: {x: 0, y: 0, z: -45}
+        max: {x: 0, y: 0, z: 45}
+        value: {x: 0, y: 0, z: 0}
+        length: 0
+        modified: 0
+    - boneName: ValveBiped.Bip01_L_Finger2
+      humanName: Left Middle Proximal
+      limit:
+        min: {x: 0, y: -7.5, z: -50}
+        max: {x: 0, y: 7.5, z: 50}
+        value: {x: 0, y: 0, z: 0}
+        length: 0
+        modified: 0
+    - boneName: ValveBiped.Bip01_L_Finger21
+      humanName: Left Middle Intermediate
+      limit:
+        min: {x: 0, y: 0, z: -45}
+        max: {x: 0, y: 0, z: 45}
+        value: {x: 0, y: 0, z: 0}
+        length: 0
+        modified: 0
+    - boneName: ValveBiped.Bip01_L_Finger22
+      humanName: Left Middle Distal
+      limit:
+        min: {x: 0, y: 0, z: -45}
+        max: {x: 0, y: 0, z: 45}
+        value: {x: 0, y: 0, z: 0}
+        length: 0
+        modified: 0
+    - boneName: ValveBiped.Bip01_L_Finger3
+      humanName: Left Ring Proximal
+      limit:
+        min: {x: 0, y: -7.5, z: -50}
+        max: {x: 0, y: 7.5, z: 50}
+        value: {x: 0, y: 0, z: 0}
+        length: 0
+        modified: 0
+    - boneName: ValveBiped.Bip01_L_Finger31
+      humanName: Left Ring Intermediate
+      limit:
+        min: {x: 0, y: 0, z: -45}
+        max: {x: 0, y: 0, z: 45}
+        value: {x: 0, y: 0, z: 0}
+        length: 0
+        modified: 0
+    - boneName: ValveBiped.Bip01_L_Finger32
+      humanName: Left Ring Distal
+      limit:
+        min: {x: 0, y: 0, z: -45}
+        max: {x: 0, y: 0, z: 45}
+        value: {x: 0, y: 0, z: 0}
+        length: 0
+        modified: 0
+    - boneName: ValveBiped.Bip01_L_Finger4
+      humanName: Left Little Proximal
+      limit:
+        min: {x: 0, y: -20, z: -50}
+        max: {x: 0, y: 20, z: 50}
+        value: {x: 0, y: 0, z: 0}
+        length: 0
+        modified: 0
+    - boneName: ValveBiped.Bip01_L_Finger41
+      humanName: Left Little Intermediate
+      limit:
+        min: {x: 0, y: 0, z: -45}
+        max: {x: 0, y: 0, z: 45}
+        value: {x: 0, y: 0, z: 0}
+        length: 0
+        modified: 0
+    - boneName: ValveBiped.Bip01_L_Finger42
+      humanName: Left Little Distal
+      limit:
+        min: {x: 0, y: 0, z: -45}
+        max: {x: 0, y: 0, z: 45}
+        value: {x: 0, y: 0, z: 0}
+        length: 0
+        modified: 0
+    - boneName: ValveBiped.Bip01_R_Finger0
+      humanName: Right Thumb Proximal
+      limit:
+        min: {x: 0, y: -25, z: -20}
+        max: {x: 0, y: 25, z: 20}
+        value: {x: 0, y: 0, z: 0}
+        length: 0
+        modified: 0
+    - boneName: ValveBiped.Bip01_R_Finger01
+      humanName: Right Thumb Intermediate
+      limit:
+        min: {x: 0, y: 0, z: -40}
+        max: {x: 0, y: 0, z: 35}
+        value: {x: 0, y: 0, z: 0}
+        length: 0
+        modified: 0
+    - boneName: ValveBiped.Bip01_R_Finger02
+      humanName: Right Thumb Distal
+      limit:
+        min: {x: 0, y: 0, z: -40}
+        max: {x: 0, y: 0, z: 35}
+        value: {x: 0, y: 0, z: 0}
+        length: 0
+        modified: 0
+    - boneName: ValveBiped.Bip01_R_Finger1
+      humanName: Right Index Proximal
+      limit:
+        min: {x: 0, y: -20, z: -50}
+        max: {x: 0, y: 20, z: 50}
+        value: {x: 0, y: 0, z: 0}
+        length: 0
+        modified: 0
+    - boneName: ValveBiped.Bip01_R_Finger11
+      humanName: Right Index Intermediate
+      limit:
+        min: {x: 0, y: 0, z: -45}
+        max: {x: 0, y: 0, z: 45}
+        value: {x: 0, y: 0, z: 0}
+        length: 0
+        modified: 0
+    - boneName: ValveBiped.Bip01_R_Finger12
+      humanName: Right Index Distal
+      limit:
+        min: {x: 0, y: 0, z: -45}
+        max: {x: 0, y: 0, z: 45}
+        value: {x: 0, y: 0, z: 0}
+        length: 0
+        modified: 0
+    - boneName: ValveBiped.Bip01_R_Finger2
+      humanName: Right Middle Proximal
+      limit:
+        min: {x: 0, y: -7.5, z: -50}
+        max: {x: 0, y: 7.5, z: 50}
+        value: {x: 0, y: 0, z: 0}
+        length: 0
+        modified: 0
+    - boneName: ValveBiped.Bip01_R_Finger21
+      humanName: Right Middle Intermediate
+      limit:
+        min: {x: 0, y: 0, z: -45}
+        max: {x: 0, y: 0, z: 45}
+        value: {x: 0, y: 0, z: 0}
+        length: 0
+        modified: 0
+    - boneName: ValveBiped.Bip01_R_Finger22
+      humanName: Right Middle Distal
+      limit:
+        min: {x: 0, y: 0, z: -45}
+        max: {x: 0, y: 0, z: 45}
+        value: {x: 0, y: 0, z: 0}
+        length: 0
+        modified: 0
+    - boneName: ValveBiped.Bip01_R_Finger3
+      humanName: Right Ring Proximal
+      limit:
+        min: {x: 0, y: -7.5, z: -50}
+        max: {x: 0, y: 7.5, z: 50}
+        value: {x: 0, y: 0, z: 0}
+        length: 0
+        modified: 0
+    - boneName: ValveBiped.Bip01_R_Finger31
+      humanName: Right Ring Intermediate
+      limit:
+        min: {x: 0, y: 0, z: -45}
+        max: {x: 0, y: 0, z: 45}
+        value: {x: 0, y: 0, z: 0}
+        length: 0
+        modified: 0
+    - boneName: ValveBiped.Bip01_R_Finger32
+      humanName: Right Ring Distal
+      limit:
+        min: {x: 0, y: 0, z: -45}
+        max: {x: 0, y: 0, z: 45}
+        value: {x: 0, y: 0, z: 0}
+        length: 0
+        modified: 0
+    - boneName: ValveBiped.Bip01_R_Finger4
+      humanName: Right Little Proximal
+      limit:
+        min: {x: 0, y: -20, z: -50}
+        max: {x: 0, y: 20, z: 50}
+        value: {x: 0, y: 0, z: 0}
+        length: 0
+        modified: 0
+    - boneName: ValveBiped.Bip01_R_Finger41
+      humanName: Right Little Intermediate
+      limit:
+        min: {x: 0, y: 0, z: -45}
+        max: {x: 0, y: 0, z: 45}
+        value: {x: 0, y: 0, z: 0}
+        length: 0
+        modified: 0
+    - boneName: ValveBiped.Bip01_R_Finger42
+      humanName: Right Little Distal
+      limit:
+        min: {x: 0, y: 0, z: -45}
+        max: {x: 0, y: 0, z: 45}
+        value: {x: 0, y: 0, z: 0}
+        length: 0
+        modified: 0
+    - boneName: ValveBiped.Bip01_Spine2
+      humanName: UpperChest
+      limit:
+        min: {x: -20, y: -20, z: -20}
+        max: {x: 20, y: 20, z: 20}
+        value: {x: 0, y: 0, z: 0}
+        length: 0
+        modified: 0
+    skeleton:
+    - name: scientist(Clone)
+      parentName: 
+      position: {x: 0, y: 0, z: 0}
+      rotation: {x: 0, y: 0, z: 0, w: 1}
+      scale: {x: 1, y: 1, z: 1}
+    - name: ../base_male/base_male.smd.001
+      parentName: scientist(Clone)
+      position: {x: -0.04086462, y: 0.5397213, z: 0.17531432}
+      rotation: {x: -0.7071068, y: -1.9666413e-11, z: -2.4144908e-11, w: 0.7071067}
+      scale: {x: 422.75757, y: 422.75757, z: 422.75754}
+    - name: anim_attachment_LH
+      parentName: scientist(Clone)
+      position: {x: 2.2294116, y: -5.548914, z: 0.5773129}
+      rotation: {x: 0.9281079, y: 0.37198508, z: 0.013167654, w: -0.008330216}
+      scale: {x: 34.046898, y: 34.04691, z: 34.04691}
+    - name: anim_attachment_LH.001
+      parentName: scientist(Clone)
+      position: {x: -2.5157518, y: -5.548914, z: 0.5773129}
+      rotation: {x: 0.9281079, y: 0.37198508, z: 0.013167654, w: -0.008330216}
+      scale: {x: 34.046898, y: 34.04691, z: 34.04691}
+    - name: anim_attachment_RH
+      parentName: scientist(Clone)
+      position: {x: 18.120384, y: -5.488624, z: 0.58481544}
+      rotation: {x: 0.37192878, y: 0.92813396, z: 0.0045008436, w: -0.014699936}
+      scale: {x: 34.046906, y: 34.046906, z: 34.046906}
+    - name: anim_attachment_RH.001
+      parentName: scientist(Clone)
+      position: {x: 13.37522, y: -5.488624, z: 0.58481544}
+      rotation: {x: 0.37192878, y: 0.92813396, z: 0.0045008436, w: -0.014699936}
+      scale: {x: 34.046906, y: 34.046906, z: 34.046906}
+    - name: anim_attachment_head
+      parentName: scientist(Clone)
+      position: {x: 10.206017, y: 3.610196, z: 1.1436942}
+      rotation: {x: 0.000001350461, y: -0.08628674, z: 0.99627036, w: -0.00000031778413}
+      scale: {x: 34.0469, y: 34.04688, z: 34.046886}
+    - name: eyes
+      parentName: scientist(Clone)
+      position: {x: 7.838576, y: 3.3842537, z: 2.7740593}
+      rotation: {x: -0.40659156, y: -0.40658835, z: -0.5785183, w: 0.5785205}
+      scale: {x: 34.04689, y: 34.0469, z: 34.046875}
+    - name: forward
+      parentName: scientist(Clone)
+      position: {x: 10.206018, y: 4.10538, z: 2.266965}
+      rotation: {x: -0.5175642, y: 0.5175677, z: 0.48179385, w: 0.4817942}
+      scale: {x: 34.04688, y: 34.0469, z: 34.046883}
+    - name: mouth
+      parentName: scientist(Clone)
+      position: {x: 10.20602, y: 3.5768123, z: 3.3152437}
+      rotation: {x: -0.4060857, y: -0.40608415, z: -0.5788735, w: 0.57887435}
+      scale: {x: 34.04689, y: 34.0469, z: 34.046867}
+    - name: neck
+      parentName: scientist(Clone)
+      position: {x: 10.206018, y: 2.6954186, z: 2.172645}
+      rotation: {x: -0.33634135, y: -0.33634028, z: -0.6219918, w: 0.6219935}
+      scale: {x: 34.046898, y: 34.0469, z: 34.046856}
+    - name: sci_body_dirty.smd.001
+      parentName: scientist(Clone)
+      position: {x: -0.04086462, y: 0.5397213, z: 0.17531432}
+      rotation: {x: -0.7071068, y: -1.9666413e-11, z: -2.4144908e-11, w: 0.7071067}
+      scale: {x: 422.75757, y: 422.75757, z: 422.75754}
+    - name: scientist_hurt_ARM.001
+      parentName: scientist(Clone)
+      position: {x: -0.040864628, y: 0.5397219, z: 0.17531432}
+      rotation: {x: -0.70710677, y: 0, z: -0, w: 0.7071068}
+      scale: {x: 422.75754, y: 422.75754, z: 422.75754}
+    - name: ValveBiped.Bip01
+      parentName: scientist_hurt_ARM.001
+      position: {x: 9.525e-10, y: -0.00010165366, z: 0.0073469984}
+      rotation: {x: 0.70710665, y: -1.986113e-11, z: 1.3435463e-11, w: 0.70710695}
+      scale: {x: 0.9999998, y: 0.9999998, z: 0.9999998}
+    - name: ValveBiped.Bip01_end
+      parentName: ValveBiped.Bip01
+      position: {x: 7.105427e-17, y: 0.00019049998, z: -6.670859e-12}
+      rotation: {x: -0, y: -0, z: -0, w: 1}
+      scale: {x: 1, y: 1, z: 1}
+    - name: ValveBiped.Bip01_end_end
+      parentName: ValveBiped.Bip01_end
+      position: {x: -0, y: 0.00019050001, z: 0}
+      rotation: {x: 0, y: -0, z: -0, w: 1}
+      scale: {x: 1, y: 1, z: 1}
+    - name: ValveBiped.Bip01_Pelvis
+      parentName: scientist_hurt_ARM.001
+      position: {x: 0.000096662094, y: -0.00010165389, z: 0.0061958106}
+      rotation: {x: 0.70710665, y: -1.986113e-11, z: 1.3435463e-11, w: 0.70710695}
+      scale: {x: 0.9999998, y: 0.9999998, z: 0.9999998}
+    - name: ValveBiped.Bip01_L_Thigh
+      parentName: ValveBiped.Bip01_Pelvis
+      position: {x: -0.0007411311, y: -0.0000000012333305, z: -5.7006644e-10}
+      rotation: {x: -0.4882111, y: -0.51151705, z: 0.4855335, w: 0.5140597}
+      scale: {x: 1.0000004, y: 1.0000005, z: 1.0000004}
+    - name: ValveBiped.Bip01_L_Calf
+      parentName: ValveBiped.Bip01_L_Thigh
+      position: {x: -0.0034000739, y: 0.0000000036131496, z: -1.5335386e-10}
+      rotation: {x: -0.000000029802319, y: -0, z: -0.01709929, w: 0.9998538}
+      scale: {x: 1, y: 1.0000001, z: 1.0000004}
+    - name: ValveBiped.Bip01_L_Foot
+      parentName: ValveBiped.Bip01_L_Calf
+      position: {x: -0.0031480575, y: 0.0000000010680378, z: 2.306888e-11}
+      rotation: {x: 0.022407314, y: -0.010406135, z: -0.5106342, w: -0.85944307}
+      scale: {x: 0.9999997, y: 1.0000005, z: 1.0000001}
+    - name: ValveBiped.Bip01_L_Toe0
+      parentName: ValveBiped.Bip01_L_Foot
+      position: {x: -0.0013105331, y: 7.543713e-10, z: 3.2763636e-10}
+      rotation: {x: -0.003920052, y: 0.00036159344, z: 0.28804994, w: 0.9576073}
+      scale: {x: 1.0000007, y: 1.0000012, z: 1.0000005}
+    - name: ValveBiped.Bip01_L_Toe0_end
+      parentName: ValveBiped.Bip01_L_Toe0
+      position: {x: 5.560544e-11, y: 0.00019049991, z: -2.2700987e-11}
+      rotation: {x: 0.0000010726505, y: 0.00000008183995, z: -0.000000607583, w: 1}
+      scale: {x: 1.0000005, y: 1.0000007, z: 1.0000004}
+    - name: ValveBiped.Bip01_L_Toe0_end_end
+      parentName: ValveBiped.Bip01_L_Toe0_end
+      position: {x: -0, y: 0.00019049998, z: 0}
+      rotation: {x: 0, y: -0, z: -0, w: 1}
+      scale: {x: 1, y: 1, z: 1}
+    - name: ValveBiped.Bip01_R_Thigh
+      parentName: ValveBiped.Bip01_Pelvis
+      position: {x: 0.0007411311, y: -4.12384e-11, z: 0.0000000013298319}
+      rotation: {x: -0.4855312, y: -0.51406157, z: 0.48821038, w: 0.5115182}
+      scale: {x: 1.0000004, y: 1.0000004, z: 1.0000004}
+    - name: ValveBiped.Bip01_R_Calf
+      parentName: ValveBiped.Bip01_R_Thigh
+      position: {x: -0.003400076, y: 0.0000000030406955, z: -4.7561294e-10}
+      rotation: {x: 0.000000059604645, y: -0.000000059604645, z: -0.017093092, w: 0.99985397}
+      scale: {x: 1.0000002, y: 1.0000005, z: 1.0000002}
+    - name: ValveBiped.Bip01_R_Foot
+      parentName: ValveBiped.Bip01_R_Calf
+      position: {x: -0.0031480591, y: -9.834548e-10, z: -3.3151842e-10}
+      rotation: {x: 0.02700231, y: -0.0076738293, z: 0.51068026, w: 0.85931236}
+      scale: {x: 1.0000006, y: 1.0000013, z: 1.0000008}
+    - name: ValveBiped.Bip01_R_Toe0
+      parentName: ValveBiped.Bip01_R_Foot
+      position: {x: -0.001310535, y: 9.848736e-10, z: -1.4581018e-10}
+      rotation: {x: -0.039356958, y: -0.010298966, z: 0.28786585, w: 0.95680624}
+      scale: {x: 1.0000002, y: 1.0000008, z: 1.0000005}
+    - name: ValveBiped.Bip01_R_Toe0_end
+      parentName: ValveBiped.Bip01_R_Toe0
+      position: {x: -3.8285135e-11, y: 0.00019050005, z: -3.7834978e-11}
+      rotation: {x: 0.0000003352761, y: 0.00000007078051, z: 0.00000010136863, w: 1}
+      scale: {x: 1.0000007, y: 1.0000007, z: 1.0000001}
+    - name: ValveBiped.Bip01_R_Toe0_end_end
+      parentName: ValveBiped.Bip01_R_Toe0_end
+      position: {x: -0, y: 0.00019050005, z: 0}
+      rotation: {x: 0, y: -0, z: -0, w: 1}
+      scale: {x: 1, y: 1, z: 1}
+    - name: ValveBiped.Bip01_Spine
+      parentName: ValveBiped.Bip01_Pelvis
+      position: {x: -9.525e-10, y: 0.0006372466, z: -0.00056805206}
+      rotation: {x: 0.47796777, y: -0.52110136, z: -0.4779679, w: 0.5211017}
+      scale: {x: 0.99999994, y: 1, z: 0.9999998}
+    - name: ValveBiped.Bip01_Spine1
+      parentName: ValveBiped.Bip01_Spine
+      position: {x: -0.00076549203, y: 8.754431e-10, z: 1.762043e-11}
+      rotation: {x: 0.000000059604645, y: 0.00000020861626, z: 0.014620602, w: 0.9998932}
+      scale: {x: 1.0000008, y: 1.0000008, z: 1.0000006}
+    - name: ValveBiped.Bip01_Spine2
+      parentName: ValveBiped.Bip01_Spine1
+      position: {x: -0.0006702855, y: 0.0000000013038515, z: -2.3182313e-10}
+      rotation: {x: -0.000000064438126, y: -0.000000031590112, z: -0.05014683, w: 0.99874187}
+      scale: {x: 1.0000002, y: 0.9999999, z: 1.0000007}
+    - name: ValveBiped.Bip01_Spine4
+      parentName: ValveBiped.Bip01_Spine2
+      position: {x: -0.0017035706, y: 0.0000000026822087, z: -6.2286e-10}
+      rotation: {x: -0.000000051713844, y: 0.00000013006944, z: 0.096896194, w: -0.9952945}
+      scale: {x: 1.0000001, y: 1.0000004, z: 1.0000004}
+    - name: ValveBiped.Bip01_Neck1
+      parentName: ValveBiped.Bip01_Spine4
+      position: {x: -0.00063003623, y: 2.9802288e-10, z: -4.756849e-11}
+      rotation: {x: 0.9875086, y: -0.15756543, z: -0.0000004491337, w: 0.0000012402269}
+      scale: {x: 0.9999996, y: 1.0000004, z: 1.0000006}
+    - name: ValveBiped.Bip01_Head1
+      parentName: ValveBiped.Bip01_Neck1
+      position: {x: -0.00068460294, y: -0.0000000017415712, z: 2.3530233e-10}
+      rotation: {x: 0.00000009000688, y: 0.00000051951366, z: -0.20189556, w: 0.9794071}
+      scale: {x: 1.0000002, y: 1.0000002, z: 1}
+    - name: Object_3
+      parentName: ValveBiped.Bip01_Head1
+      position: {x: 0.00884505, y: -0.0006644573, z: 0.0008914038}
+      rotation: {x: 0.061013862, y: 0.7044684, z: -0.06101367, w: 0.70447063}
+      scale: {x: -0.23654215, y: -0.23654234, z: -0.23654239}
+    - name: ValveBiped.forward
+      parentName: ValveBiped.Bip01_Head1
+      position: {x: -0.00038099586, y: -0.0005715015, z: 1.0903974e-10}
+      rotation: {x: -0.55720764, y: -0.43533844, z: 0.43533817, w: 0.55720806}
+      scale: {x: 1.0000007, y: 1.0000002, z: 1.0000001}
+    - name: ValveBiped.forward_end
+      parentName: ValveBiped.forward
+      position: {x: -1.7440946e-11, y: 0.00019050005, z: -4.286795e-10}
+      rotation: {x: 0.000000029802315, y: -0.00000034272662, z: 0.00000034272662, w: 1}
+      scale: {x: 1.0000001, y: 1.0000004, z: 1.0000001}
+    - name: ValveBiped.forward_end_end
+      parentName: ValveBiped.forward_end
+      position: {x: -0, y: 0.00019050005, z: 0}
+      rotation: {x: 0, y: -0, z: -0, w: 1}
+      scale: {x: 1, y: 1, z: 1}
+    - name: ValveBiped.Bip01_L_Clavicle
+      parentName: ValveBiped.Bip01_Spine4
+      position: {x: -0.000387353, y: 0.00019064645, z: 0.00036912432}
+      rotation: {x: 0.4733669, y: -0.5287222, z: -0.5982728, w: -0.3720839}
+      scale: {x: 1.0000001, y: 1.0000001, z: 1.0000005}
+    - name: ValveBiped.Bip01_L_UpperArm
+      parentName: ValveBiped.Bip01_L_Clavicle
+      position: {x: -0.0011483625, y: -9.2928526e-10, z: 2.537854e-10}
+      rotation: {x: -0.69663763, y: 0.08068722, z: -0.08889093, w: 0.70730764}
+      scale: {x: 0.9999996, y: 0.99999976, z: 0.9999999}
+    - name: ValveBiped.Bip01_L_Forearm
+      parentName: ValveBiped.Bip01_L_UpperArm
+      position: {x: -0.0022274333, y: 0.0000000034831464, z: 0.000000002092585}
+      rotation: {x: 0.0000004768371, y: 0.00000020861623, z: 0.030180525, w: 0.9995445}
+      scale: {x: 0.99999994, y: 1.0000002, z: 1.0000006}
+    - name: ValveBiped.Bip01_L_Hand
+      parentName: ValveBiped.Bip01_L_Forearm
+      position: {x: -0.0021872604, y: -2.8871e-10, z: -0.0000000030674632}
+      rotation: {x: 0.70760316, y: 0.02200148, z: -0.05329361, w: 0.7042539}
+      scale: {x: 1.0000006, y: 1.0000001, z: 0.99999976}
+    - name: ValveBiped.Bip01_L_Finger4
+      parentName: ValveBiped.Bip01_L_Hand
+      position: {x: -0.0007352731, y: -0.000027126453, z: -0.00022707127}
+      rotation: {x: -0.22403549, y: 0.020581782, z: 0.074566975, w: 0.9715062}
+      scale: {x: 1.0000005, y: 0.99999976, z: 1}
+    - name: ValveBiped.Bip01_L_Finger41
+      parentName: ValveBiped.Bip01_L_Finger4
+      position: {x: -0.0002500412, y: 8.288771e-10, z: 1.3038516e-10}
+      rotation: {x: 0.0010788582, y: -0.0007069161, z: 0.03246577, w: 0.99947196}
+      scale: {x: 0.99999994, y: 1.0000007, z: 1.0000001}
+    - name: ValveBiped.Bip01_L_Finger42
+      parentName: ValveBiped.Bip01_L_Finger41
+      position: {x: -0.00013894307, y: 4.4703483e-10, z: -7.4505804e-11}
+      rotation: {x: 0.0017408975, y: -0.0017778472, z: 0.6996589, w: 0.7144727}
+      scale: {x: 1.0000011, y: 1.0000006, z: 0.9999999}
+    - name: ValveBiped.Bip01_L_Finger42_end
+      parentName: ValveBiped.Bip01_L_Finger42
+      position: {x: -3.0733643e-10, y: 0.00019049979, z: 2.7939676e-10}
+      rotation: {x: -0.000000050495128, y: -0.00000005285254, z: 0.0000000024716647, w: 1}
+      scale: {x: 1.0000006, y: 1.0000007, z: 0.99999964}
+    - name: ValveBiped.Bip01_L_Finger42_end_end
+      parentName: ValveBiped.Bip01_L_Finger42_end
+      position: {x: -0, y: 0.00019049984, z: 0}
+      rotation: {x: 0, y: -0, z: -0, w: 1}
+      scale: {x: 1, y: 1, z: 1}
+    - name: ValveBiped.Bip01_L_Finger3
+      parentName: ValveBiped.Bip01_L_Hand
+      position: {x: -0.0007510124, y: 0.000008913985, z: -0.00008218993}
+      rotation: {x: -0.08166346, y: 0.03529074, z: 0.07452835, w: 0.99324274}
+      scale: {x: 1.0000004, y: 0.99999994, z: 0.9999997}
+    - name: ValveBiped.Bip01_L_Finger31
+      parentName: ValveBiped.Bip01_L_Finger3
+      position: {x: -0.00029320025, y: 4.5634804e-10, z: -3.7252902e-11}
+      rotation: {x: 0.0002771912, y: -0.0006714086, z: 0.037394885, w: 0.99930036}
+      scale: {x: 1.0000007, y: 1.0000007, z: 1.0000002}
+    - name: ValveBiped.Bip01_L_Finger32
+      parentName: ValveBiped.Bip01_L_Finger31
+      position: {x: -0.00022789805, y: 0.00000000115484, z: 2.6077032e-10}
+      rotation: {x: 0.0025656517, y: -0.002640849, z: 0.69631743, w: 0.7177245}
+      scale: {x: 0.99999934, y: 0.9999999, z: 0.9999996}
+    - name: ValveBiped.Bip01_L_Finger32_end
+      parentName: ValveBiped.Bip01_L_Finger32
+      position: {x: 2.7939677e-11, y: 0.00019049965, z: 0}
+      rotation: {x: -0.000000009895299, y: 0.000000006519256, z: -0.000000061696916, w: 1}
+      scale: {x: 0.9999999, y: 0.99999994, z: 1.0000002}
+    - name: ValveBiped.Bip01_L_Finger32_end_end
+      parentName: ValveBiped.Bip01_L_Finger32_end
+      position: {x: -0, y: 0.00019050001, z: 0}
+      rotation: {x: 0, y: -0, z: -0, w: 1}
+      scale: {x: 1, y: 1, z: 1}
+    - name: ValveBiped.Bip01_L_Finger2
+      parentName: ValveBiped.Bip01_L_Hand
+      position: {x: -0.00073984166, y: -0.000008908097, z: 0.00008218997}
+      rotation: {x: 0.033317063, y: 0.042641945, z: 0.075175546, w: 0.9957009}
+      scale: {x: 1.0000007, y: 1.0000005, z: 1}
+    - name: ValveBiped.Bip01_L_Finger21
+      parentName: ValveBiped.Bip01_L_Finger2
+      position: {x: -0.00032757997, y: 0.000000002121087, z: 1.8626451e-11}
+      rotation: {x: 0.0005108226, y: -0.00050965283, z: 0.034354124, w: 0.9994095}
+      scale: {x: 1.0000002, y: 0.99999976, z: 0.99999994}
+    - name: ValveBiped.Bip01_L_Finger22
+      parentName: ValveBiped.Bip01_L_Finger21
+      position: {x: -0.00023034913, y: -0.0000000013387762, z: 1.11758706e-10}
+      rotation: {x: 0.0010830871, y: -0.0010974042, z: 0.7001643, w: 0.7139801}
+      scale: {x: 0.99999934, y: 1.0000004, z: 0.99999994}
+    - name: ValveBiped.Bip01_L_Finger22_end
+      parentName: ValveBiped.Bip01_L_Finger22
+      position: {x: -4.6566128e-12, y: 0.00019050064, z: -3.7252902e-11}
+      rotation: {x: 0.00000008507047, y: -0.00000004319007, z: 0.00000017329506, w: 1}
+      scale: {x: 1.0000004, y: 1.0000005, z: 1.0000002}
+    - name: ValveBiped.Bip01_L_Finger22_end_end
+      parentName: ValveBiped.Bip01_L_Finger22_end
+      position: {x: -0, y: 0.00019050046, z: 0}
+      rotation: {x: 0, y: -0, z: -0, w: 1}
+      scale: {x: 1, y: 1, z: 1}
+    - name: ValveBiped.Bip01_L_Finger1
+      parentName: ValveBiped.Bip01_L_Hand
+      position: {x: -0.00073530205, y: -0.000026275622, z: 0.00025383502}
+      rotation: {x: 0.1592667, y: 0.05909681, z: 0.07097934, w: 0.9829057}
+      scale: {x: 1, y: 1.0000005, z: 0.9999999}
+    - name: ValveBiped.Bip01_L_Finger11
+      parentName: ValveBiped.Bip01_L_Finger1
+      position: {x: -0.00032755153, y: 3.352761e-10, z: 5.5879353e-11}
+      rotation: {x: 0.0003733631, y: -0.00038344, z: 0.0344498, w: 0.99940634}
+      scale: {x: 1.0000004, y: 0.9999996, z: 1.0000004}
+    - name: ValveBiped.Bip01_L_Finger12
+      parentName: ValveBiped.Bip01_L_Finger11
+      position: {x: -0.00020948688, y: -4.842877e-10, z: -1.4901161e-10}
+      rotation: {x: 0.0009092405, y: -0.00092616957, z: 0.6996636, w: 0.7144713}
+      scale: {x: 1, y: 1.0000006, z: 1.0000002}
+    - name: ValveBiped.Bip01_L_Finger12_end
+      parentName: ValveBiped.Bip01_L_Finger12
+      position: {x: -8.614734e-11, y: 0.00019050039, z: -5.5879353e-11}
+      rotation: {x: -0.00000011753578, y: 0.000000025494947, z: -0.00000016130033, w: 1}
+      scale: {x: 1.0000008, y: 1.0000008, z: 0.99999934}
+    - name: ValveBiped.Bip01_L_Finger12_end_end
+      parentName: ValveBiped.Bip01_L_Finger12_end
+      position: {x: -0, y: 0.0001905002, z: 0}
+      rotation: {x: 0, y: -0, z: -0, w: 1}
+      scale: {x: 1, y: 1, z: 1}
+    - name: ValveBiped.Bip01_L_Finger0
+      parentName: ValveBiped.Bip01_L_Hand
+      position: {x: -0.00015355158, y: -0.00006646884, z: 0.00025170008}
+      rotation: {x: -0.68346876, y: 0.2222536, z: 0.37067837, w: 0.5882784}
+      scale: {x: 0.99999964, y: 1.0000004, z: 1.0000001}
+    - name: ValveBiped.Bip01_L_Finger01
+      parentName: ValveBiped.Bip01_L_Finger0
+      position: {x: -0.0003409542, y: -7.2759576e-11, z: 3.3396644e-10}
+      rotation: {x: -0.00042280514, y: -0.0012176174, z: -0.03786867, w: 0.9992819}
+      scale: {x: 1.0000007, y: 1.0000013, z: 1.0000004}
+    - name: ValveBiped.Bip01_L_Finger02
+      parentName: ValveBiped.Bip01_L_Finger01
+      position: {x: -0.0002299336, y: -6.426126e-10, z: 5.587935e-10}
+      rotation: {x: 0.0039841994, y: -0.003981258, z: 0.70709795, w: 0.7070933}
+      scale: {x: 0.9999993, y: 0.9999991, z: 0.9999992}
+    - name: ValveBiped.Bip01_L_Finger02_end
+      parentName: ValveBiped.Bip01_L_Finger02
+      position: {x: 6.2515026e-10, y: 0.00019050001, z: -2.6542693e-10}
+      rotation: {x: -0, y: -0, z: -0.0000000043746686, w: 1}
+      scale: {x: 0.99999964, y: 0.99999964, z: 0.9999998}
+    - name: ValveBiped.Bip01_L_Finger02_end_end
+      parentName: ValveBiped.Bip01_L_Finger02_end
+      position: {x: -0, y: 0.0001905002, z: 0}
+      rotation: {x: 0, y: -0, z: -0, w: 1}
+      scale: {x: 1, y: 1, z: 1}
+    - name: ValveBiped.Anim_Attachment_LH
+      parentName: ValveBiped.Bip01_L_Hand
+      position: {x: -0.0005097948, y: -0.00032621814, z: -5.681068e-10}
+      rotation: {x: 0.5000005, y: -0.5, z: -0.50000024, w: 0.4999994}
+      scale: {x: 1.0000001, y: 1, z: 1.0000001}
+    - name: ValveBiped.Anim_Attachment_LH_end
+      parentName: ValveBiped.Anim_Attachment_LH
+      position: {x: -4.816684e-11, y: 0.0001905002, z: -2.863817e-10}
+      rotation: {x: 0.00000011920923, y: -0, z: -0.00000011920923, w: 1}
+      scale: {x: 1.0000004, y: 1.0000006, z: 1.0000006}
+    - name: ValveBiped.Anim_Attachment_LH_end_end
+      parentName: ValveBiped.Anim_Attachment_LH_end
+      position: {x: -0, y: 0.0001905001, z: 0}
+      rotation: {x: 0, y: -0, z: -0, w: 1}
+      scale: {x: 1, y: 1, z: 1}
+    - name: ValveBiped.Bip01_L_Wrist
+      parentName: ValveBiped.Bip01_L_Forearm
+      position: {x: -0.0021872658, y: -1.3737007e-10, z: 0.0000000028930012}
+      rotation: {x: 0.00063553127, y: 0.00000017602225, z: 0.0000008977855, w: 0.9999999}
+      scale: {x: 1.0000006, y: 1.0000001, z: 1.0000002}
+    - name: ValveBiped.Bip01_L_Wrist_end
+      parentName: ValveBiped.Bip01_L_Wrist
+      position: {x: 3.8475262e-10, y: 0.00019049998, z: -1.1292286e-10}
+      rotation: {x: -0.000000062282176, y: -0.00000008777743, z: -0.00000032963243, w: 1}
+      scale: {x: 0.9999998, y: 1.0000006, z: 1.0000007}
+    - name: ValveBiped.Bip01_L_Wrist_end_end
+      parentName: ValveBiped.Bip01_L_Wrist_end
+      position: {x: -0, y: 0.00019050007, z: 0}
+      rotation: {x: 0, y: -0, z: -0, w: 1}
+      scale: {x: 1, y: 1, z: 1}
+    - name: ValveBiped.Bip01_R_Clavicle
+      parentName: ValveBiped.Bip01_Spine4
+      position: {x: -0.00038735545, y: 0.00019064733, z: -0.00036911483}
+      rotation: {x: 0.45970342, y: -0.54986227, z: 0.5789014, w: 0.38884127}
+      scale: {x: 1.0000006, y: 1.0000004, z: 1.0000006}
+    - name: ValveBiped.Bip01_R_UpperArm
+      parentName: ValveBiped.Bip01_R_Clavicle
+      position: {x: -0.0011483607, y: 0.0000000017648563, z: -7.1246176e-10}
+      rotation: {x: 0.72158617, y: -0.0774415, z: -0.091729745, w: 0.6818371}
+      scale: {x: 1.000001, y: 1.0000004, z: 0.9999999}
+    - name: ValveBiped.Bip01_R_Forearm
+      parentName: ValveBiped.Bip01_R_UpperArm
+      position: {x: -0.0022274312, y: -0.000000004582107, z: -0.0000000011659702}
+      rotation: {x: -0.00000053644163, y: -0.00000010430809, z: -0.03018165, w: -0.99954444}
+      scale: {x: 1.0000001, y: 1.0000001, z: 1.0000002}
+    - name: ValveBiped.Bip01_R_Hand
+      parentName: ValveBiped.Bip01_R_Forearm
+      position: {x: -0.0021872655, y: -0.000000003168825, z: 6.0783467e-10}
+      rotation: {x: 0.7046936, y: 0.02221915, z: 0.05320001, w: -0.7071655}
+      scale: {x: 1.0000011, y: 1.0000002, z: 1.0000013}
+    - name: ValveBiped.Bip01_R_Finger4
+      parentName: ValveBiped.Bip01_R_Hand
+      position: {x: -0.00073526945, y: -0.0000252559, z: 0.00022728679}
+      rotation: {x: 0.22261472, y: -0.020073997, z: 0.074705996, w: 0.9718327}
+      scale: {x: 1.0000007, y: 1.0000006, z: 1.0000005}
+    - name: ValveBiped.Bip01_R_Finger41
+      parentName: ValveBiped.Bip01_R_Finger4
+      position: {x: -0.00025004242, y: -9.3132255e-12, z: 1.3038516e-10}
+      rotation: {x: -0.0013323718, y: 0.000866843, z: 0.032463785, w: 0.99947166}
+      scale: {x: 1.0000012, y: 0.99999976, z: 1.0000014}
+    - name: ValveBiped.Bip01_R_Finger42
+      parentName: ValveBiped.Bip01_R_Finger41
+      position: {x: -0.00013894377, y: 2.6077032e-10, z: -1.11758706e-10}
+      rotation: {x: -0.0021509207, y: 0.002184818, z: 0.69965935, w: 0.71447}
+      scale: {x: 0.9999997, y: 0.9999993, z: 0.99999964}
+    - name: ValveBiped.Bip01_R_Finger42_end
+      parentName: ValveBiped.Bip01_R_Finger42
+      position: {x: -0.0000000010337681, y: 0.00019050098, z: 1.11758706e-10}
+      rotation: {x: -0.00000016242838, y: -0.000000098720136, z: 0.000000033639914, w: 1}
+      scale: {x: 1, y: 1.0000013, z: 1.0000004}
+    - name: ValveBiped.Bip01_R_Finger42_end_end
+      parentName: ValveBiped.Bip01_R_Finger42_end
+      position: {x: -0, y: 0.00019050004, z: 0}
+      rotation: {x: 0, y: -0, z: -0, w: 1}
+      scale: {x: 1, y: 1, z: 1}
+    - name: ValveBiped.Bip01_R_Finger3
+      parentName: ValveBiped.Bip01_R_Hand
+      position: {x: -0.0007510082, y: 0.000009585479, z: 0.00008211322}
+      rotation: {x: 0.08039182, y: -0.034773007, z: 0.07477418, w: 0.9933463}
+      scale: {x: 1.000001, y: 1.0000002, z: 1.000001}
+    - name: ValveBiped.Bip01_R_Finger31
+      parentName: ValveBiped.Bip01_R_Finger3
+      position: {x: -0.00029319758, y: -3.7252902e-11, z: 7.4505804e-11}
+      rotation: {x: -0.00036381168, y: 0.0008809674, z: 0.03738985, w: 0.99930036}
+      scale: {x: 1.0000002, y: 0.9999998, z: 1.0000006}
+    - name: ValveBiped.Bip01_R_Finger32
+      parentName: ValveBiped.Bip01_R_Finger31
+      position: {x: -0.00022790015, y: -1.3038516e-10, z: -3.7252902e-11}
+      rotation: {x: -0.0033643732, y: 0.0034669463, z: 0.69632244, w: 0.71771294}
+      scale: {x: 1.000001, y: 0.9999999, z: 1.0000007}
+    - name: ValveBiped.Bip01_R_Finger32_end
+      parentName: ValveBiped.Bip01_R_Finger32
+      position: {x: 9.476206e-10, y: 0.00019049946, z: -3.7252902e-11}
+      rotation: {x: -0.00000004295724, y: 0.000000063795575, z: -0.00000020644659, w: 1}
+      scale: {x: 1.0000002, y: 1.0000004, z: 1.0000008}
+    - name: ValveBiped.Bip01_R_Finger32_end_end
+      parentName: ValveBiped.Bip01_R_Finger32_end
+      position: {x: -0, y: 0.00019049986, z: 0}
+      rotation: {x: 0, y: -0, z: -0, w: 1}
+      scale: {x: 1, y: 1, z: 1}
+    - name: ValveBiped.Bip01_R_Finger2
+      parentName: ValveBiped.Bip01_R_Hand
+      position: {x: -0.00073983736, y: -0.0000095887, z: -0.00008211436}
+      rotation: {x: -0.03400598, y: -0.04207608, z: 0.07548936, w: 0.995678}
+      scale: {x: 1.0000014, y: 1.0000007, z: 1.0000008}
+    - name: ValveBiped.Bip01_R_Finger21
+      parentName: ValveBiped.Bip01_R_Finger2
+      position: {x: -0.00032757985, y: -5.9604643e-10, z: -9.313225e-11}
+      rotation: {x: -0.0007378379, y: 0.0007415297, z: 0.034359675, w: 0.999409}
+      scale: {x: 1.000001, y: 0.99999917, z: 1.0000011}
+    - name: ValveBiped.Bip01_R_Finger22
+      parentName: ValveBiped.Bip01_R_Finger21
+      position: {x: -0.00023035028, y: -0.0000000014039687, z: -3.5390257e-10}
+      rotation: {x: -0.0015606082, y: 0.0015914228, z: 0.7001573, w: 0.71398526}
+      scale: {x: 1.0000012, y: 1.0000005, z: 1.0000007}
+    - name: ValveBiped.Bip01_R_Finger22_end
+      parentName: ValveBiped.Bip01_R_Finger22
+      position: {x: -0.0000000014342367, y: 0.00019049976, z: 0}
+      rotation: {x: 0.00000018438723, y: 0.00000091316133, z: -0.0000006128885, w: 1}
+      scale: {x: 0.9999999, y: 1.0000004, z: 1.0000004}
+    - name: ValveBiped.Bip01_R_Finger22_end_end
+      parentName: ValveBiped.Bip01_R_Finger22_end
+      position: {x: -0, y: 0.00019050078, z: 0}
+      rotation: {x: 0, y: -0, z: -0, w: 1}
+      scale: {x: 1, y: 1, z: 1}
+    - name: ValveBiped.Bip01_R_Finger1
+      parentName: ValveBiped.Bip01_R_Hand
+      position: {x: -0.00073529873, y: -0.000028375182, z: -0.0002536101}
+      rotation: {x: -0.1598087, y: -0.058550723, z: 0.07143313, w: 0.98281753}
+      scale: {x: 1.0000007, y: 1.0000002, z: 1.0000005}
+    - name: ValveBiped.Bip01_R_Finger11
+      parentName: ValveBiped.Bip01_R_Finger1
+      position: {x: -0.000327551, y: 8.6613e-10, z: -3.7252902e-11}
+      rotation: {x: -0.00060667074, y: 0.0006210243, z: 0.034445312, w: 0.9994063}
+      scale: {x: 1.0000007, y: 0.9999996, z: 1.0000007}
+    - name: ValveBiped.Bip01_R_Finger12
+      parentName: ValveBiped.Bip01_R_Finger11
+      position: {x: -0.00020948704, y: -6.0535965e-11, z: -3.352761e-10}
+      rotation: {x: -0.0014720334, y: 0.0015037885, z: 0.699662, w: 0.7144709}
+      scale: {x: 1.0000017, y: 1.0000001, z: 1.0000008}
+    - name: ValveBiped.Bip01_R_Finger12_end
+      parentName: ValveBiped.Bip01_R_Finger12
+      position: {x: -1.094304e-10, y: 0.0001905003, z: -1.11758706e-10}
+      rotation: {x: 0.000000065367175, y: -0.000000039814022, z: 0.00000003606139, w: 1}
+      scale: {x: 0.99999934, y: 0.9999998, z: 1.0000002}
+    - name: ValveBiped.Bip01_R_Finger12_end_end
+      parentName: ValveBiped.Bip01_R_Finger12_end
+      position: {x: -0, y: 0.0001905003, z: 0}
+      rotation: {x: 0, y: -0, z: -0, w: 1}
+      scale: {x: 1, y: 1, z: 1}
+    - name: ValveBiped.Bip01_R_Finger0
+      parentName: ValveBiped.Bip01_R_Hand
+      position: {x: -0.00015354718, y: -0.00006854924, z: -0.0002511432}
+      rotation: {x: 0.68244576, y: -0.21983305, z: 0.37211978, w: 0.5894642}
+      scale: {x: 1.0000007, y: 1.0000011, z: 1.0000007}
+    - name: ValveBiped.Bip01_R_Finger01
+      parentName: ValveBiped.Bip01_R_Finger0
+      position: {x: -0.0003409534, y: -0.0000000012721284, z: -6.1583705e-10}
+      rotation: {x: 0.00036090595, y: 0.0010432894, z: -0.037872996, w: 0.999282}
+      scale: {x: 1.0000001, y: 1.0000007, z: 1.0000002}
+    - name: ValveBiped.Bip01_R_Finger02
+      parentName: ValveBiped.Bip01_R_Finger01
+      position: {x: -0.00022993296, y: -4.6566126e-11, z: 7.683411e-11}
+      rotation: {x: -0.0034027311, y: 0.003401133, z: 0.70709825, w: 0.70709896}
+      scale: {x: 1.0000008, y: 1.0000007, z: 1}
+    - name: ValveBiped.Bip01_R_Finger02_end
+      parentName: ValveBiped.Bip01_R_Finger02
+      position: {x: -2.386514e-10, y: 0.00019049997, z: 1.5366822e-10}
+      rotation: {x: -1.1641528e-10, y: -0, z: -0.0000000066220287, w: 1}
+      scale: {x: 0.99999994, y: 0.9999992, z: 1.0000002}
+    - name: ValveBiped.Bip01_R_Finger02_end_end
+      parentName: ValveBiped.Bip01_R_Finger02_end
+      position: {x: -0, y: 0.00019050013, z: 0}
+      rotation: {x: 0, y: -0, z: -0, w: 1}
+      scale: {x: 1, y: 1, z: 1}
+    - name: ValveBiped.Anim_Attachment_RH
+      parentName: ValveBiped.Bip01_R_Hand
+      position: {x: -0.00046121416, y: -0.00032588094, z: -2.3283064e-10}
+      rotation: {x: -0.5000031, y: -0.49999726, z: 0.49999687, w: 0.5000028}
+      scale: {x: 1.0000004, y: 1.0000005, z: 1.0000006}
+    - name: ValveBiped.Anim_Attachment_RH_end
+      parentName: ValveBiped.Anim_Attachment_RH
+      position: {x: 1.0018993e-10, y: 0.0001905001, z: 4.854519e-10}
+      rotation: {x: 0.000000089406925, y: -0.000000089406925, z: 0.000000029802308, w: 1}
+      scale: {x: 0.9999996, y: 1, z: 1.0000001}
+    - name: ValveBiped.Anim_Attachment_RH_end_end
+      parentName: ValveBiped.Anim_Attachment_RH_end
+      position: {x: -0, y: 0.0001905001, z: 0}
+      rotation: {x: 0, y: -0, z: -0, w: 1}
+      scale: {x: 1, y: 1, z: 1}
+    - name: ValveBiped.Bip01_R_Wrist
+      parentName: ValveBiped.Bip01_R_Forearm
+      position: {x: -0.0021872649, y: -0.0000000033318064, z: 0.000000002097951}
+      rotation: {x: 0.00007468781, y: -0.00000003394392, z: -0.000000011177115, w: 1}
+      scale: {x: 1.0000007, y: 1.0000007, z: 1.0000007}
+    - name: ValveBiped.Bip01_R_Wrist_end
+      parentName: ValveBiped.Bip01_R_Wrist
+      position: {x: 3.4924594e-11, y: 0.00019049985, z: 1.6904778e-10}
+      rotation: {x: -0.0000000573418, y: 0.00000007628283, z: 0.0000001601817, w: 1}
+      scale: {x: 1.0000011, y: 1.0000004, z: 1.0000006}
+    - name: ValveBiped.Bip01_R_Wrist_end_end
+      parentName: ValveBiped.Bip01_R_Wrist_end
+      position: {x: -0, y: 0.00019050007, z: 0}
+      rotation: {x: 0, y: -0, z: -0, w: 1}
+      scale: {x: 1, y: 1, z: 1}
+    - name: ValveBiped.Bip01_Tie
+      parentName: ValveBiped.Bip01_Spine4
+      position: {x: 0.00032371926, y: 0.0018696561, z: 0.000010837955}
+      rotation: {x: 0.00053674297, y: -0.0016546517, z: -0.18236907, w: -0.9832286}
+      scale: {x: 1.0000004, y: 1.0000007, z: 1.0000002}
+    - name: ValveBiped.Bip01_Tie2
+      parentName: ValveBiped.Bip01_Tie
+      position: {x: 0.0021505293, y: -0.0001358491, z: 0.000007357368}
+      rotation: {x: 0.000010181448, y: -0.001196841, z: -0.098456904, w: 0.9951406}
+      scale: {x: 1.0000008, y: 1, z: 1.0000002}
+    - name: ValveBiped.Bip01_Tie2_end
+      parentName: ValveBiped.Bip01_Tie2
+      position: {x: 2.905017e-10, y: 0.00019050001, z: -1.4551914e-12}
+      rotation: {x: -0.000000017725133, y: 0.00000005878971, z: 0.00000005688842, w: 1}
+      scale: {x: 1.0000001, y: 1.0000002, z: 1.0000004}
+    - name: ValveBiped.Bip01_Tie2_end_end
+      parentName: ValveBiped.Bip01_Tie2_end
+      position: {x: -0, y: 0.00019050004, z: 0}
+      rotation: {x: 0, y: -0, z: -0, w: 1}
+      scale: {x: 1, y: 1, z: 1}
+    armTwist: 0.5
+    foreArmTwist: 0.5
+    upperLegTwist: 0.5
+    legTwist: 0.5
+    armStretch: 0.05
+    legStretch: 0.05
+    feetSpacing: 0
+    globalScale: 1
+    rootMotionBoneName: 
+    hasTranslationDoF: 0
+    hasExtraRoot: 1
+    skeletonHasParents: 1
+  lastHumanDescriptionAvatarSource: {fileID: 9000000, guid: 14204e7e66d8c9f4fbc450b0b47d9301, type: 3}
+  autoGenerateAvatarMappingIfUnspecified: 1
+  animationType: 3
+  humanoidOversampling: 1
+  avatarSetup: 2
+  addHumanoidExtraRootOnlyWhenUsingAvatar: 1
+  importBlendShapeDeformPercent: 1
+  remapMaterialsIfMaterialImportModeIsNone: 0
+  additionalBone: 0
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 

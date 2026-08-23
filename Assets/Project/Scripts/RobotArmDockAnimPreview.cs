@@ -63,8 +63,11 @@ public class RobotArmDockAnimPreview : MonoBehaviour
     /// <summary>True once a rest pose has been captured; nothing can be previewed before that.</summary>
     public bool HasRest { get { return _captured; } }
 
-    // what was last pushed to the rig, so an idle editor tick writes nothing and cannot dirty the scene
-    bool _applied;
+    // what was last pushed to the rig, so an idle editor tick writes nothing and cannot dirty the scene.
+    // _applied is SERIALISED - see Awake. It is the record of "the rig is currently wearing a preview
+    // pose", and it has to outlive a domain reload or the restore that undoes that pose cannot tell a
+    // previewed scene from an untouched one.
+    [SerializeField, HideInInspector] bool _applied;
     Vector3 _lastPose, _lastOffset, _lastTilt;
     float _lastJaw = float.NaN, _lastBlend = float.NaN;
 
@@ -83,12 +86,18 @@ public class RobotArmDockAnimPreview : MonoBehaviour
     {
         AutoResolve();
 
-        // UNCONDITIONAL, not RestoreRest(). A domain reload - a script compile, entering or leaving
-        // play mode - wipes the in-memory "a preview is applied" flag but leaves the bones exactly as
-        // the preview posed them. Checking the flag here would therefore skip the restore in precisely
-        // the case that matters, and RobotArmCursorIK.Awake (execution order 0, this is -1000) would
-        // capture a previewed frame as the rest pose and shear the rig for the whole session.
-        if (_captured) { WriteRest(); WriteCameraHome(); }
+        // RESTORE ONLY WHAT A PREVIEW ACTUALLY POSED.
+        // This used to be unconditional, because a domain reload - a script compile, entering or
+        // leaving play mode - wiped the in-memory "a preview is applied" flag while leaving the bones
+        // exactly as the preview posed them; skipping the restore in that case would let
+        // RobotArmCursorIK.Awake (execution order 0, this is -1000) capture a previewed frame as the
+        // rest pose and shear the rig for the whole session. Real risk, wrong cure: WriteCameraHome
+        // also drags the CAMERA to a parking spot captured whenever CaptureRest last ran, so every
+        // Play - and every recompile - silently threw away any hand edit of the camera and teleported
+        // the view back. Serialising _applied closes the hole instead: the flag now survives the
+        // reload, so a scene that really was mid-preview is still put back, and a scene that was never
+        // previewed is left completely alone.
+        if (_captured && _applied) { WriteRest(); WriteCameraHome(); }
         _applied = false;
 
         if (!Application.isPlaying) return;
@@ -123,7 +132,7 @@ public class RobotArmDockAnimPreview : MonoBehaviour
         if (Application.isPlaying) return;
         if (this == null) return;                 // destroyed between the callback and the tick
 
-        if (!preview || !_captured || ik == null) { RestoreRest(); return; }
+        if (!preview || !_captured || ik == null) { RestoreRest(); SyncCameraHome(); return; }
 
         Vector3 pose = new Vector3(ik.animYawDeg, ik.animShoulderDeg, ik.animBendDeg);
         float jaw = (gripper != null) ? gripper.animJaw01 : 0f;
@@ -249,6 +258,22 @@ public class RobotArmDockAnimPreview : MonoBehaviour
         if (_cam == null) return;
         _cam.localPosition = _camHomeLocalPos;
         _cam.localRotation = _camHomeLocalRot;
+    }
+
+    /// <summary>
+    /// Follows a camera that was moved by hand. Only ever runs on an idle edit-mode tick - preview off
+    /// and nothing posed - where whatever the camera is holding IS its parking spot by definition, so
+    /// there is nothing to lose and a stale snapshot to correct. Without it the captured home only ever
+    /// changed on CaptureRest, and dragging the camera in the scene view left a spot behind that the
+    /// blend would swing back to. Nothing here touches a transform, so an idle tick still cannot dirty
+    /// the scene.
+    /// </summary>
+    void SyncCameraHome()
+    {
+        if (!_captured || _applied || _cam == null) return;
+        _camParent = _cam.parent;
+        _camHomeLocalPos = _cam.localPosition;
+        _camHomeLocalRot = _cam.localRotation;
     }
 
     Transform Find(string boneName) { return FindDeep(transform, boneName); }

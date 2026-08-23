@@ -2,7 +2,8 @@
     "name": "RobotArm",
     "rootNamespace": "",
     "references": [
-        "Unity.InputSystem"
+        "Unity.InputSystem",
+        "GameCore"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

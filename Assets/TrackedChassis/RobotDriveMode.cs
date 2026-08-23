@@ -262,7 +262,8 @@ public class RobotDriveMode : MonoBehaviour
             LogDiagnostics();
         }
 
-        Keyboard k = Keyboard.current;
+        // A paused game reads as "no keyboard", which is a case this already handles.
+        Keyboard k = GamePause.IsPaused ? null : Keyboard.current;
         if (k != null && toggleKey != Key.None && k[toggleKey].wasPressedThisFrame)
             Set(_mode == Mode.Drive ? Mode.Work : Mode.Drive);
 

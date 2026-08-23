@@ -64,6 +64,26 @@ public class Grabbable : MonoBehaviour
              "box centre. Y is the one that usually matters: it sets the height the arm descends to.")]
     public Vector3 gripOffsetLocal = Vector3.zero;
 
+    // ------------------------------------------------------------------------------------ idle sleep
+    [Header("Idle physics")]
+    [Tooltip("Keep the Rigidbody KINEMATIC until the claw lets this prop go, then put it back to sleep " +
+             "once it has settled. A room holding a hundred props pays for a hundred live solver bodies " +
+             "every FixedUpdate, and all but the one in the claw are sitting perfectly still on a shelf. " +
+             "Requires the prop to START resting on something - a sleeping body does not fall.")]
+    public bool sleepWhenIdle = false;
+
+    [Tooltip("Seconds the body stays live after release, so it can actually land. It is put back to " +
+             "sleep as soon as it comes to rest after this, and never later than settleGrace beyond it.")]
+    [Range(0.5f, 20f)] public float awakeSeconds = 4f;
+
+    [Tooltip("Extra seconds allowed past awakeSeconds for a prop that is STILL MOVING - a long roll off " +
+             "a bench, or a throw across the room. Without it a prop thrown at second 3.9 freezes in " +
+             "mid-air at second 4.0, which reads as a bug rather than as a budget.")]
+    [Range(0f, 20f)] public float settleGrace = 4f;
+
+    [Tooltip("Speed below which the prop counts as settled, m/s.")]
+    public float restSpeed = 0.05f;
+
     // ------------------------------------------------------------------------------------ highlight
     [Header("Hover highlight (optional, purely cosmetic)")]
     [Tooltip("Tint this prop's renderers while the gripper has it selected as the grab candidate.")]
@@ -99,6 +119,7 @@ public class Grabbable : MonoBehaviour
     Color[] _restColors;
     int[] _colorProp;           // per renderer: the colour property id it actually has, or 0 for none
     Rigidbody _body;
+    Coroutine _sleepRoutine;
 
     Bounds _localBounds;        // in THIS transform's local space - invariant under motion
     bool _hasBounds;
@@ -123,7 +144,24 @@ public class Grabbable : MonoBehaviour
     public bool IsHeld { get { return Holder != null; } }
 
     /// <summary>Marker test used by the gripper's candidate search.</summary>
-    public bool CanBeGrabbed { get { return allowGrab && isActiveAndEnabled && !IsHeld && _hasBounds; } }
+    public bool CanBeGrabbed
+    {
+        get
+        {
+            if (!allowGrab || !isActiveAndEnabled || IsHeld) return false;
+
+            // SELF-HEAL. Awake measures once, and a prop whose colliders were not in place yet at that
+            // moment measures EMPTY - _hasBounds stays false and the prop is silently unpickable for
+            // the rest of the session, with a perfectly good collider sitting on it. That is not
+            // hypothetical: it is the state the imported item prefabs and the printer's runtime-built
+            // parts were both found in. Re-measuring here is a handful of matrix ops, runs only while
+            // the prop has no bounds AT ALL, and stops the moment it succeeds - the same
+            // self-repairing contract FromCollider() already uses for its collider registry.
+            if (!_hasBounds) RefreshBounds();
+
+            return _hasBounds;
+        }
+    }
 
     /// <summary>Measured collider centre, in world space.</summary>
     public Vector3 CenterWorld { get { return transform.TransformPoint(_localBounds.center); } }
@@ -152,6 +190,10 @@ public class Grabbable : MonoBehaviour
         }
 
         RefreshBounds();
+
+        // Start asleep. A prop authored resting on a shelf stays exactly where the level designer put
+        // it and costs the solver nothing until something actually touches it.
+        if (sleepWhenIdle && _body != null) _body.isKinematic = true;
     }
 
     void OnEnable()
@@ -177,6 +219,11 @@ public class Grabbable : MonoBehaviour
             }
         }
         SetHighlighted(false);
+
+        // Unity already stopped the coroutine on the way out; drop the stale handle so the next
+        // WakeBriefly does not try to stop a routine belonging to a previous activation. This happens
+        // on every trip through RobotInventory, which deactivates a prop to store it.
+        _sleepRoutine = null;
 
         // NOTE: Holder is deliberately NOT cleared here. A prop can be disabled WHILE THE GRIPPER IS
         // STILL HOLDING IT (parented to the grip anchor, isKinematic forced true). Clearing Holder
@@ -214,7 +261,12 @@ public class Grabbable : MonoBehaviour
     public void RefreshBounds()
     {
         _hasBounds = false;
-        if (_colliders == null) _colliders = GetComponentsInChildren<Collider>(true);
+
+        // Re-fetch on EMPTY as well as on null. A prop measured before its colliders existed caches a
+        // zero-length array, and a "null check only" would then refuse to look again forever - which
+        // makes the self-heal in CanBeGrabbed a no-op precisely in the case it was written for.
+        if (_colliders == null || _colliders.Length == 0)
+            _colliders = GetComponentsInChildren<Collider>(true);
 
         Matrix4x4 toLocal = transform.worldToLocalMatrix;
 
@@ -374,10 +426,100 @@ public class Grabbable : MonoBehaviour
         OnHoverChanged(on);
     }
 
+    // ===================================================================================== idle sleep
+    /// <summary>
+    /// Put the body live for awakeSeconds and hand it the throw. Public because a prop can re-enter the
+    /// world without ever passing through the gripper - RobotInventory.TryEject drops one straight out
+    /// of the robot, and a kinematic prop would hang in the air where it was spawned.
+    /// </summary>
+    public void WakeBriefly() { WakeBriefly(Vector3.zero, Vector3.zero); }
+
+    /// <summary>As WakeBriefly, plus a launch velocity. Ignored if the prop does not sleep.</summary>
+    public void WakeBriefly(Vector3 velocity, Vector3 angularVelocity)
+    {
+        if (!sleepWhenIdle || _body == null) return;
+
+        _body.isKinematic = false;
+        _body.detectCollisions = true;
+
+        if (IsFinite(velocity)) _body.linearVelocity = velocity;          // Unity 6: .velocity is obsolete
+        if (IsFinite(angularVelocity)) _body.angularVelocity = angularVelocity;
+        _body.WakeUp();
+
+        if (_sleepRoutine != null) StopCoroutine(_sleepRoutine);
+        _sleepRoutine = isActiveAndEnabled ? StartCoroutine(SleepWhenSettled()) : null;
+    }
+
+    /// <summary>Freeze the body now. Safe to call on a prop that is already asleep or has no body.</summary>
+    public void SleepNow()
+    {
+        if (_sleepRoutine != null) { StopCoroutine(_sleepRoutine); _sleepRoutine = null; }
+        if (_body == null || _body.isKinematic) return;
+
+        _body.linearVelocity = Vector3.zero;
+        _body.angularVelocity = Vector3.zero;
+        _body.isKinematic = true;
+    }
+
+    System.Collections.IEnumerator SleepWhenSettled()
+    {
+        yield return new WaitForSeconds(Mathf.Max(0f, awakeSeconds));
+
+        // Past the budget, but a prop still in flight has to be allowed to land. Poll rather than wait
+        // the whole grace out, so the common case - landed within the first second - sleeps on time.
+        float spent = 0f;
+        float grace = Mathf.Max(0f, settleGrace);
+        while (spent < grace && _body != null && !_body.isKinematic && !IsResting())
+        {
+            yield return new WaitForSeconds(0.25f);
+            spent += 0.25f;
+        }
+
+        _sleepRoutine = null;
+        if (!IsHeld) SleepNow();      // the claw may have picked it back up while it was settling
+    }
+
+    bool IsResting()
+    {
+        if (_body == null) return true;
+        if (_body.IsSleeping()) return true;
+        float v = restSpeed;
+        return _body.linearVelocity.sqrMagnitude <= v * v && _body.angularVelocity.sqrMagnitude <= 1f;
+    }
+
+    static bool IsFinite(Vector3 v)
+    {
+        return !float.IsNaN(v.x) && !float.IsNaN(v.y) && !float.IsNaN(v.z)
+            && !float.IsInfinity(v.x) && !float.IsInfinity(v.y) && !float.IsInfinity(v.z);
+    }
+
     // ================================================================== hooks for derived prop scripts
     protected virtual void OnHoverChanged(bool hovered) { }
     protected internal virtual void OnGrabbed(RobotArmGripper gripper) { }
-    protected internal virtual void OnReleased(RobotArmGripper gripper) { }
+
+    /// <summary>
+    /// Derived props MUST call base.OnReleased: this is where a sleeping prop is handed back to the
+    /// physics engine. It runs at the very END of RobotArmGripper.Detach, after that method has already
+    /// restored the body's saved state - which for a sleeping prop is isKinematic TRUE, the state it
+    /// was grabbed in. Waking here rather than there is what keeps the gripper from having to know
+    /// anything about this, and it is also why the throw is applied here: Detach only ever throws a
+    /// body that was DYNAMIC when it was picked up, so a sleeping prop would otherwise drop dead
+    /// straight down no matter how hard it was swung.
+    /// </summary>
+    protected internal virtual void OnReleased(RobotArmGripper gripper)
+    {
+        if (!sleepWhenIdle) return;
+
+        // Same scale and clamp Detach would have applied, so a sleeping prop throws exactly like a
+        // dynamic one instead of being a special case the player can feel.
+        Vector3 v = Vector3.zero;
+        if (gripper != null)
+        {
+            v = gripper.GripperVelocity * gripper.throwVelocityScale;
+            if (v.magnitude > gripper.maxThrowSpeed) v = v.normalized * gripper.maxThrowSpeed;
+        }
+        WakeBriefly(v, Vector3.zero);
+    }
 
     // ======================================================================================== gizmos
     void OnDrawGizmosSelected()

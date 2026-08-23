@@ -474,7 +474,7 @@ public class RobotArmCameraDock : MonoBehaviour
     {
         if (ik == null || _camXf == null) return;
 
-        var kb = Keyboard.current;
+        var kb = GamePause.IsPaused ? null : Keyboard.current;
         if (kb != null && kb[toggleKey].wasPressedThisFrame) { Toggle(); return; }
 
         switch (_state)
@@ -748,6 +748,9 @@ public class RobotArmCameraDock : MonoBehaviour
     // ======================================================================================= turret
     void StepTurret()
     {
+        // Ahead of the device read: a null mouse warns here, and a pause is not a missing mouse.
+        if (GamePause.IsPaused) return;
+
         var mouse = Mouse.current;
         if (mouse != null)
         {

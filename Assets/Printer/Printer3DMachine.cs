@@ -66,6 +66,24 @@ public class PrinterModel
              "16 characters will not fit the title line.")]
     public string displayName = "CUBE";
 
+    [Tooltip("Optional. Shown on the CRT as the part's wireframe INSTEAD of the procedural cage. It is " +
+             "a picture only - what the machine actually builds is still the shape below. That split is " +
+             "deliberate: the screen is a catalogue photo, the bed is a 3D printer.")]
+    public GameObject previewPrefab;
+
+    [Tooltip("Bill of materials. With any entries here the volume-based price is IGNORED and the print " +
+             "costs exactly these units drawn from these colours.")]
+    public MaterialUnit[] recipe;
+
+    [Tooltip("Optional. Built INSTEAD of the procedural shape: a single ready-made mesh, scaled so its " +
+             "longest horizontal extent matches 'width'. Must be one mesh with its pivot at its base - " +
+             "the print grows by scaling upward from that pivot, so a centred pivot would have it grow " +
+             "both ways out of the bed.")]
+    public UnityEngine.Mesh printMesh;
+
+    [Tooltip("Optional material for printMesh. Empty uses the filament colour, same as any other part.")]
+    public Material printMaterial;
+
     [Tooltip("Profile the layer stack is generated from. See PrinterShape.")]
     public PrinterShapeKind kind = PrinterShapeKind.Box;
 
@@ -100,6 +118,15 @@ public class PrinterModel
     }
 }
 
+/// <summary>One line of a print's bill of materials: how many units of which colour.</summary>
+[System.Serializable]
+public class MaterialUnit
+{
+    [Tooltip("Filament channel name, matched case-insensitively against PrinterFilament's channels.")]
+    public string channelName = "BLU";
+    [Min(0)] public int units = 1;
+}
+
 [DisallowMultipleComponent]
 [AddComponentMenu("3D Printer/Printer 3D Machine")]
 public class Printer3DMachine : MonoBehaviour
@@ -111,6 +138,11 @@ public class Printer3DMachine : MonoBehaviour
 
     [Tooltip("The recycling hatch. Optional: only used so the CRT can report a deposit as it lands.")]
     public PrinterIntake intake;
+
+    [Tooltip("The computer's disk drive. Optional: the machine only needs it so a browse key can put " +
+             "the blueprint page away. The drive is the one that pushes work this way, not the other " +
+             "way round - see InstallBlueprint.")]
+    public PrinterDiskDrive diskDrive;
 
     [Tooltip("Gripper the finished part has to fit. Used ONLY to read MaxGraspWidth for the pre-flight " +
              "check; the machine never writes to it.")]
@@ -148,6 +180,9 @@ public class Printer3DMachine : MonoBehaviour
 
     // ------------------------------------------------------------------------------------- catalogue
     [Header("Catalogue")]
+    [Tooltip("Grams of filament one recipe unit costs.")]
+    public float gramsPerUnit = 25f;
+
     [Tooltip("Everything this machine knows how to print. Order is the order the arrows walk.")]
     public PrinterModel[] catalogue;
 
@@ -213,6 +248,8 @@ public class Printer3DMachine : MonoBehaviour
     float _printTimer;
     float _printLength = 1f;
     int _layersBuilt;
+    bool _usingPrintMesh;               // this job draws a ready-made mesh, not the procedural shape
+    float _printScale = 1f;             // uniform scale that brings that mesh down to model.width
 
     PrinterModel _job;              // the model being printed; null when idle
     int _jobChannel = -1;
@@ -308,8 +345,59 @@ public class Printer3DMachine : MonoBehaviour
         {
             PrinterModel m = SelectedModel;
             if (m == null || filament == null) return 0f;
+            if (HasRecipe(m)) return RecipeTotalGrams(m);
             return filament.CostForVolume(PrinterShape.Volume(m.kind, m.width, m.height, m.layers, m.ResolvedSides));
         }
+    }
+
+    static bool HasRecipe(PrinterModel m) { return m != null && m.recipe != null && m.recipe.Length > 0; }
+
+    float RecipeTotalGrams(PrinterModel m)
+    {
+        float g = 0f;
+        for (int i = 0; i < m.recipe.Length; i++) g += m.recipe[i].units * gramsPerUnit;
+        return g;
+    }
+
+    /// <summary>Filament channel index for a name, case-insensitive. -1 when there is no such colour.</summary>
+    public int ChannelByName(string name)
+    {
+        if (filament == null || string.IsNullOrEmpty(name)) return -1;
+        for (int i = 0; i < filament.ChannelCount; i++)
+        {
+            PrinterFilament.Channel c = filament.GetChannel(i);
+            if (c != null && string.Equals(c.name, name, System.StringComparison.OrdinalIgnoreCase)) return i;
+        }
+        return -1;
+    }
+
+    /// <summary>"4xBLU 2xRED 1xYEL", or "" when the model is priced by volume. For the CRT.</summary>
+    public string RecipeText(PrinterModel m)
+    {
+        if (!HasRecipe(m)) return "";
+        string s = "";
+        for (int i = 0; i < m.recipe.Length; i++)
+        {
+            if (m.recipe[i].units <= 0) continue;
+            if (s.Length > 0) s += " ";
+            s += m.recipe[i].units + "x" + m.recipe[i].channelName;
+        }
+        return s;
+    }
+
+    /// <summary>Every colour in the recipe is in stock. Names the first one that is not.</summary>
+    bool RecipeAffordable(PrinterModel m, out string missing)
+    {
+        missing = "";
+        for (int i = 0; i < m.recipe.Length; i++)
+        {
+            MaterialUnit u = m.recipe[i];
+            if (u.units <= 0) continue;
+            int ch = ChannelByName(u.channelName);
+            if (ch < 0) { missing = "NO " + u.channelName; return false; }
+            if (filament.Grams(ch) < u.units * gramsPerUnit) { missing = "NEED " + u.channelName; return false; }
+        }
+        return true;
     }
 
     /// <summary>Channel the selected model would print from, or -1 when nothing can pay for it.</summary>
@@ -318,6 +406,15 @@ public class Printer3DMachine : MonoBehaviour
         get
         {
             if (filament == null) return -1;
+            PrinterModel sel = SelectedModel;
+            if (HasRecipe(sel))
+            {
+                // A recipe draws from several colours at once, so "the channel" only decides what the
+                // finished part is MADE of. First listed colour wins - it is the one the player sees.
+                string why;
+                if (!RecipeAffordable(sel, out why)) return -1;
+                return ChannelByName(sel.recipe[0].channelName);
+            }
             return filament.ChannelThatCanAfford(SelectedCostGrams);
         }
     }
@@ -348,6 +445,114 @@ public class Printer3DMachine : MonoBehaviour
     /// <summary>Transient status line for the CRT, or "" when there is nothing to say.</summary>
     public string StatusMessage { get { return (Time.time < _messageUntil) ? _message : ""; } }
 
+    /// <summary>
+    /// A chunky wireframe cage of a PREFAB, in the same centred convention PrinterShape.BuildWireEdges
+    /// produces, so the CRT draws it with no changes of its own.
+    ///
+    /// The chassis is 139 renderers and ~31 000 triangles. Its real edges on a postcard-sized CRT are
+    /// both unreadable and far too slow, so vertices are snapped to a coarse grid and edges are
+    /// deduplicated ON THE SNAPPED positions: every road wheel and all 62 track links collapse into a
+    /// handful of lines and the silhouette survives, which is all that has to. The operator is
+    /// identifying the part, not inspecting it.
+    ///
+    /// The fill factor exists because PrinterScreen draws at a FIXED fraction of the panel rather than
+    /// fitting to bounds, so a long flat part normalised by its longest axis would sit small in frame.
+    /// </summary>
+    static bool BuildPrefabWire(GameObject prefab, List<Vector3> outA, List<Vector3> outB)
+    {
+        outA.Clear();
+        outB.Clear();
+
+        const int GRID = 14;
+        const int MAX_EDGES = 420;
+        const float FILL = 1.7f;
+
+        var filters = prefab.GetComponentsInChildren<MeshFilter>(true);
+        if (filters.Length == 0) return false;
+
+        Matrix4x4 rootInv = prefab.transform.worldToLocalMatrix;
+        Bounds bb = new Bounds();
+        bool first = true;
+        foreach (MeshFilter mf in filters)
+        {
+            if (mf.sharedMesh == null) continue;
+            Bounds lb = mf.sharedMesh.bounds;
+            Matrix4x4 m = rootInv * mf.transform.localToWorldMatrix;
+            for (int i = 0; i < 8; i++)
+            {
+                Vector3 c = lb.center + new Vector3(
+                    ((i & 1) == 0 ? -lb.extents.x : lb.extents.x),
+                    ((i & 2) == 0 ? -lb.extents.y : lb.extents.y),
+                    ((i & 4) == 0 ? -lb.extents.z : lb.extents.z));
+                Vector3 q = m.MultiplyPoint3x4(c);
+                if (first) { bb = new Bounds(q, Vector3.zero); first = false; } else bb.Encapsulate(q);
+            }
+        }
+        if (first) return false;
+
+        float span = Mathf.Max(bb.size.x, Mathf.Max(bb.size.y, bb.size.z));
+        if (span <= 1e-6f) return false;
+        float inv = FILL / span;
+
+        var seen = new HashSet<long>();
+        var edges = new List<KeyValuePair<Vector3, Vector3>>();
+
+        foreach (MeshFilter mf in filters)
+        {
+            UnityEngine.Mesh mesh = mf.sharedMesh;
+            if (mesh == null) continue;
+            // An imported mesh is CPU-readable in the editor and NOT at runtime unless Read/Write is
+            // ticked on the model. Touching .vertices anyway throws once per mesh per frame - 139 of
+            // them here - so this check is the difference between a preview and a console that scrolls
+            // faster than it can be read.
+            if (!mesh.isReadable) continue;
+
+            Matrix4x4 m = rootInv * mf.transform.localToWorldMatrix;
+            Vector3[] verts = mesh.vertices;
+            int[] tris = mesh.triangles;
+
+            for (int k = 0; k < tris.Length; k += 3)
+            {
+                for (int e = 0; e < 3; e++)
+                {
+                    int i0 = tris[k + e], i1 = tris[k + (e + 1) % 3];
+                    Vector3 p0 = SnapWire((m.MultiplyPoint3x4(verts[i0]) - bb.center) * inv, GRID);
+                    Vector3 p1 = SnapWire((m.MultiplyPoint3x4(verts[i1]) - bb.center) * inv, GRID);
+                    if (p0 == p1) continue;
+
+                    long a = WireKey(p0, GRID), b = WireKey(p1, GRID);
+                    long key = a < b ? (a * 1000003L + b) : (b * 1000003L + a);
+                    if (!seen.Add(key)) continue;
+                    edges.Add(new KeyValuePair<Vector3, Vector3>(p0, p1));
+                }
+            }
+        }
+        if (edges.Count == 0) return false;
+
+        int stride = Mathf.Max(1, Mathf.CeilToInt(edges.Count / (float)MAX_EDGES));
+        for (int i = 0; i < edges.Count; i += stride)
+        {
+            outA.Add(edges[i].Key);
+            outB.Add(edges[i].Value);
+        }
+        return outA.Count > 0;
+    }
+
+    static Vector3 SnapWire(Vector3 v, int grid)
+    {
+        return new Vector3(Mathf.Round(v.x * grid) / grid,
+                           Mathf.Round(v.y * grid) / grid,
+                           Mathf.Round(v.z * grid) / grid);
+    }
+
+    static long WireKey(Vector3 v, int grid)
+    {
+        long x = (long)Mathf.Round(v.x * grid) + 512;
+        long y = (long)Mathf.Round(v.y * grid) + 512;
+        long z = (long)Mathf.Round(v.z * grid) + 512;
+        return (x << 40) | (y << 20) | z;
+    }
+
     /// <summary>Wireframe for a catalogue entry's CRT preview, built on first use.</summary>
     public void GetPreviewWire(PrinterModel model, out Vector3[] a, out Vector3[] b)
     {
@@ -357,12 +562,15 @@ public class Printer3DMachine : MonoBehaviour
 
         if (model.wireA == null || model.wireB == null)
         {
-            // Deliberately coarse: five layers and a low side count is what gives the reference
-            // artwork's chunky cage. The real part is built at the model's own resolution.
-            int previewLayers = Mathf.Clamp(model.layers / 4, 3, 6);
-            int previewSides = (model.kind == PrinterShapeKind.Box) ? 4 : 10;
-            PrinterShape.BuildWireEdges(model.kind, model.width, model.height,
-                                        previewLayers, previewSides, s_wireA, s_wireB);
+            if (model.previewPrefab == null || !BuildPrefabWire(model.previewPrefab, s_wireA, s_wireB))
+            {
+                // Deliberately coarse: five layers and a low side count is what gives the reference
+                // artwork's chunky cage. The real part is built at the model's own resolution.
+                int previewLayers = Mathf.Clamp(model.layers / 4, 3, 6);
+                int previewSides = (model.kind == PrinterShapeKind.Box) ? 4 : 10;
+                PrinterShape.BuildWireEdges(model.kind, model.width, model.height,
+                                            previewLayers, previewSides, s_wireA, s_wireB);
+            }
             model.wireA = s_wireA.ToArray();
             model.wireB = s_wireB.ToArray();
         }
@@ -381,10 +589,77 @@ public class Printer3DMachine : MonoBehaviour
     {
         switch (action)
         {
-            case PrinterButtonAction.Previous: Step(-1); break;
-            case PrinterButtonAction.Next: Step(1); break;
+            case PrinterButtonAction.Previous: DismissDiskPage(); Step(-1); break;
+            case PrinterButtonAction.Next: DismissDiskPage(); Step(1); break;
             case PrinterButtonAction.Select: TryStartPrint(); break;
         }
+    }
+
+    void DismissDiskPage()
+    {
+        if (diskDrive != null) diskDrive.DismissPage();
+    }
+
+    // =================================================================================== blueprints
+    /// <summary>
+    /// Adds a blueprint read off a disk to the catalogue and selects it, so the thing the player just
+    /// put into the computer is the thing on the screen when they look up.
+    ///
+    /// The entry is taken BY REFERENCE, not copied. The disk owns the only authored instance and the
+    /// catalogue is the machine's list of what it can build; sharing one object means editing the disk
+    /// in the inspector mid-session edits what the printer builds, which while debugging is the whole
+    /// point. The wireframe cache on PrinterModel is derived data and is happy to be shared.
+    ///
+    /// Re-reading a disk is not an error and does not duplicate the entry: the same name already in the
+    /// catalogue is simply selected again.
+    /// </summary>
+    public bool InstallBlueprint(PrinterModel model, string sourceLabel)
+    {
+        if (model == null)
+        {
+            Say("DISK UNREADABLE");
+            return false;
+        }
+
+        if (catalogue == null) catalogue = new PrinterModel[0];
+
+        int existing = IndexOfModel(model);
+        if (existing >= 0)
+        {
+            selected = existing;
+            Say("ALREADY INSTALLED");
+            return false;
+        }
+
+        PrinterModel[] grown = new PrinterModel[catalogue.Length + 1];
+        System.Array.Copy(catalogue, grown, catalogue.Length);
+        grown[catalogue.Length] = model;
+        catalogue = grown;
+        selected = catalogue.Length - 1;
+
+        Say("BLUEPRINT LOADED");
+        if (logStateChanges)
+            Debug.Log("[Printer3DMachine] Installed blueprint '" + model.displayName + "' from " +
+                      (string.IsNullOrEmpty(sourceLabel) ? "a disk" : sourceLabel) + ". Catalogue is now " +
+                      catalogue.Length + " entries.", this);
+        return true;
+    }
+
+    /// <summary>Catalogue slot holding this model, matched by reference first and then by name.</summary>
+    public int IndexOfModel(PrinterModel model)
+    {
+        if (catalogue == null || model == null) return -1;
+
+        for (int i = 0; i < catalogue.Length; i++)
+            if (catalogue[i] == model) return i;
+
+        if (string.IsNullOrEmpty(model.displayName)) return -1;
+        for (int i = 0; i < catalogue.Length; i++)
+            if (catalogue[i] != null &&
+                string.Equals(catalogue[i].displayName, model.displayName,
+                              System.StringComparison.OrdinalIgnoreCase)) return i;
+
+        return -1;
     }
 
     void Step(int delta)
@@ -438,7 +713,23 @@ public class Printer3DMachine : MonoBehaviour
 
         // Pre-flight: an object the arm cannot lift is worse than no object, so refuse it up front.
         float armWidth = ArmMaxGraspWidth;
-        float partWidth = PrinterShape.MaxChordWidth(m.kind, m.width, m.height, m.layers, m.ResolvedSides);
+        // For a ready-made mesh the procedural chord is a fiction - it describes a box the machine is
+        // not going to build. Measure the mesh that IS going to be built, scaled the way it will be.
+        float partWidth;
+        if (m.printMesh != null)
+        {
+            Bounds mb = m.printMesh.bounds;
+            float longest = Mathf.Max(mb.size.x, mb.size.z);
+            float f = (longest > 1e-5f) ? m.width / longest : 1f;
+            partWidth = Mathf.Max(mb.size.x, mb.size.z) * f;      // the widest horizontal span, in metres
+        }
+        else partWidth = PrinterShape.MaxChordWidth(m.kind, m.width, m.height, m.layers, m.ResolvedSides);
+
+        // A ready-made mesh is sized deliberately by whoever set 'width', so an oversize one is a
+        // decision rather than an accident and the machine builds it. The original rule stands for
+        // procedural shapes, where an oversize part really is just a bad number: there, refusing up
+        // front beats producing something the arm can see, highlight and then fail to lift.
+        if (m.printMesh != null) armWidth = 0f;
         if (armWidth > 0f && partWidth > armWidth)
         {
             Say("TOO WIDE FOR ARM");
@@ -455,22 +746,52 @@ public class Printer3DMachine : MonoBehaviour
             return false;
         }
 
-        float cost = filament.CostForVolume(PrinterShape.Volume(m.kind, m.width, m.height, m.layers, m.ResolvedSides));
-        int channel = filament.ChannelThatCanAfford(cost);
-        if (channel < 0)
-        {
-            Say("NOT ENOUGH FILAMENT");
-            if (logStateChanges)
-                Debug.Log("[Printer3DMachine] Refused " + m.displayName + ": needs " +
-                          cost.ToString("F0") + " g, best channel holds " +
-                          filament.Grams(filament.RichestChannel).ToString("F0") + " g.", this);
-            return false;
-        }
+        float cost;
+        int channel;
 
-        if (!filament.Spend(channel, cost))
+        if (HasRecipe(m))
         {
-            Say("NOT ENOUGH FILAMENT");
-            return false;
+            string missing;
+            if (!RecipeAffordable(m, out missing))
+            {
+                Say(missing);
+                if (logStateChanges)
+                    Debug.Log("[Printer3DMachine] Refused " + m.displayName + ": recipe " + RecipeText(m) +
+                              " - " + missing, this);
+                return false;
+            }
+
+            // Checked in full BEFORE a single gram is spent: a partial deduction would eat the player's
+            // filament and still refuse the print, which is the worst of both outcomes.
+            for (int i = 0; i < m.recipe.Length; i++)
+            {
+                MaterialUnit u = m.recipe[i];
+                if (u.units <= 0) continue;
+                filament.Spend(ChannelByName(u.channelName), u.units * gramsPerUnit);
+            }
+
+            cost = RecipeTotalGrams(m);
+            channel = ChannelByName(m.recipe[0].channelName);
+        }
+        else
+        {
+            cost = filament.CostForVolume(PrinterShape.Volume(m.kind, m.width, m.height, m.layers, m.ResolvedSides));
+            channel = filament.ChannelThatCanAfford(cost);
+            if (channel < 0)
+            {
+                Say("NOT ENOUGH FILAMENT");
+                if (logStateChanges)
+                    Debug.Log("[Printer3DMachine] Refused " + m.displayName + ": needs " +
+                              cost.ToString("F0") + " g, best channel holds " +
+                              filament.Grams(filament.RichestChannel).ToString("F0") + " g.", this);
+                return false;
+            }
+
+            if (!filament.Spend(channel, cost))
+            {
+                Say("NOT ENOUGH FILAMENT");
+                return false;
+            }
         }
 
         _job = m;
@@ -596,6 +917,7 @@ public class Printer3DMachine : MonoBehaviour
             _layersBuilt = want;
             RebuildPartMesh();
         }
+        if (_usingPrintMesh) ApplyPrintMeshGrowth(Progress01);
 
         if (_printTimer >= _printLength) FinishPrint();
     }
@@ -687,12 +1009,35 @@ public class Printer3DMachine : MonoBehaviour
 
         _partFilter = _partObject.AddComponent<MeshFilter>();
         _partRenderer = _partObject.AddComponent<MeshRenderer>();
-        _partFilter.sharedMesh = _partMesh;
-        _partRenderer.sharedMaterial = MaterialFor(channel);
         _partRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
 
-        _layersBuilt = 0;
-        RebuildPartMesh();
+        _usingPrintMesh = model.printMesh != null;
+        if (_usingPrintMesh)
+        {
+            _partFilter.sharedMesh = model.printMesh;
+            _partRenderer.sharedMaterial = (model.printMaterial != null) ? model.printMaterial : MaterialFor(channel);
+
+            // Scale by the mesh's own bounds so 'width' keeps meaning the same thing it means for every
+            // procedural shape: the grams, the jaw-clearance check and the gripper's reach all read that
+            // one number, and a ready-made mesh authored at 4.5 m would break all three at once.
+            Bounds mb = model.printMesh.bounds;
+            float longest = Mathf.Max(mb.size.x, mb.size.z);
+            float s = (printAnchor != null) ? Mathf.Abs(printAnchor.lossyScale.x) : 1f;
+            if (s < 1e-5f) s = 1f;
+            _printScale = (longest > 1e-5f) ? (model.width / s) / longest : 1f;
+
+            _layersBuilt = 0;
+            ApplyPrintMeshGrowth(0f);
+        }
+        else
+        {
+            _partFilter.sharedMesh = _partMesh;
+            _partRenderer.sharedMaterial = MaterialFor(channel);
+            _partObject.transform.localScale = Vector3.one;
+            _printScale = 1f;
+            _layersBuilt = 0;
+            RebuildPartMesh();
+        }
     }
 
     Material MaterialFor(int channel)
@@ -702,8 +1047,24 @@ public class Printer3DMachine : MonoBehaviour
         return fallbackPartMaterial;
     }
 
+    /// <summary>
+    /// Reveals a ready-made print mesh by growing it up off the bed. Scaling, not clipping: a clip plane
+    /// needs a shader this project does not have, and the mesh's pivot is at its own base, so scaling Y
+    /// about it IS growth from the bed. Verified by measurement rather than assumed - the underside sits
+    /// still and only the top rises.
+    /// </summary>
+    void ApplyPrintMeshGrowth(float t01)
+    {
+        if (_partObject == null) return;
+        float f = Mathf.Max(0.02f, Mathf.Clamp01(t01));
+        _partObject.transform.localScale = new Vector3(_printScale, _printScale * f, _printScale);
+    }
+
     void RebuildPartMesh()
     {
+        // A ready-made mesh has nothing to rebuild - its geometry is final from the first frame and only
+        // the reveal changes. Letting the procedural builder run here would overwrite it every layer.
+        if (_usingPrintMesh) return;
         if (_partMesh == null || _job == null) return;
 
         // The anchor is built with unit lossy scale, but a printer that someone rescales must still
@@ -740,10 +1101,22 @@ public class Printer3DMachine : MonoBehaviour
         _layersBuilt = _job.layers;
         RebuildPartMesh();
 
-        // The runtime mesh is shared with the next print, so the part keeps its own copy.
-        Mesh owned = Instantiate(_partMesh);
-        owned.name = "Printed_" + _job.displayName;
-        _partFilter.sharedMesh = owned;
+        Mesh owned;
+        if (_usingPrintMesh)
+        {
+            // No copy: a ready-made mesh is a shared ASSET this machine only ever reads, unlike the
+            // runtime mesh below which is rewritten by the next job. Copying it would leak 29 000
+            // vertices per print for nothing.
+            ApplyPrintMeshGrowth(1f);
+            owned = _job.printMesh;
+        }
+        else
+        {
+            // The runtime mesh is shared with the next print, so the part keeps its own copy.
+            owned = Instantiate(_partMesh);
+            owned.name = "Printed_" + _job.displayName;
+            _partFilter.sharedMesh = owned;
+        }
 
         GameObject go = _partObject;
         go.name = "Printed_" + _job.displayName;
@@ -754,11 +1127,16 @@ public class Printer3DMachine : MonoBehaviour
         go.transform.SetParent(parent, true);
 
         // 3. FINAL MATERIAL. Grabbable caches the renderer's shared colour in Awake for its highlight.
-        _partRenderer.sharedMaterial = MaterialFor(_jobChannel);
+        //    A print mesh with its own material keeps it: that material IS what the part is meant to
+        //    look like, and repainting it the filament colour would undo the point of supplying one.
+        if (!_usingPrintMesh || _job.printMaterial == null)
+            _partRenderer.sharedMaterial = MaterialFor(_jobChannel);
 
         // 4. COLLIDER. Grabbable takes GetComponentsInChildren<Collider> once, in Awake.
+        //    Local-space bounds, and the part object carries the print scale - so the collider is
+        //    authored in the same space the renderer is and needs no scaling of its own.
         Bounds b = owned.bounds;
-        if (_job.kind == PrinterShapeKind.Sphere)
+        if (!_usingPrintMesh && _job.kind == PrinterShapeKind.Sphere)
         {
             SphereCollider sc = go.AddComponent<SphereCollider>();
             sc.center = b.center;
@@ -773,10 +1151,18 @@ public class Printer3DMachine : MonoBehaviour
 
         // 5. RIGIDBODY. Grabbable takes GetComponentInParent<Rigidbody> once, in Awake, and the gripper
         //    reparents Grabbable.BodyTransform - so the body has to be on this object, not above it.
+        // Judged on the part that actually came out, not on the setting that produced it. Anything wider
+        // than the jaw can open is furniture: it stays put and is not offered to the gripper, because a
+        // part that is highlighted, descended on and then not lifted reads as a broken arm rather than
+        // as an oversize object.
+        float worldWidth = Mathf.Max(_partRenderer.bounds.size.x, _partRenderer.bounds.size.z);
+        float jaw = ArmMaxGraspWidth;
+        bool tooBigToHandle = jaw > 0f && worldWidth > jaw;
+
         Rigidbody rb = go.AddComponent<Rigidbody>();
         rb.mass = Mathf.Max(0.005f, _jobGrams * 0.001f);        // grams -> kilograms
-        rb.useGravity = true;
-        rb.isKinematic = false;
+        rb.useGravity = !tooBigToHandle;
+        rb.isKinematic = tooBigToHandle;
         rb.interpolation = RigidbodyInterpolation.Interpolate;
         // Collision detection is left at Discrete on purpose: RobotArmGripper forces isKinematic true
         // the moment it picks the part up, and PhysX logs a warning for every continuous kinematic body.
@@ -784,7 +1170,7 @@ public class Printer3DMachine : MonoBehaviour
         // 6. GRABBABLE LAST, then re-measure. AddComponent runs Awake immediately on an active object,
         //    so by now everything it caches is already final; RefreshBounds is the belt to that braces.
         Grabbable grab = go.AddComponent<Grabbable>();
-        grab.allowGrab = true;
+        grab.allowGrab = !tooBigToHandle;
         grab.RefreshBounds();
 
         _finishedPart = grab;
@@ -819,7 +1205,12 @@ public class Printer3DMachine : MonoBehaviour
             Debug.Log("[Printer3DMachine] " + from + " -> " + next + "  (" + reason + ")", this);
     }
 
-    void Say(string text)
+    /// <summary>
+    /// Put a line on the CRT for messageSeconds. Public because the disk drive is a separate mechanism
+    /// that has things to say about a disk - and the alternative, a second message system with its own
+    /// place on the screen, would be two ways of saying one thing.
+    /// </summary>
+    public void Say(string text)
     {
         _message = text;
         _messageUntil = Time.time + messageSeconds;

@@ -522,21 +522,32 @@ static class PrinterRigBuilder
 
         // Swatches are taken from the bench props' own materials where they exist, so classification
         // matches exactly rather than approximately. The last channel is the catch-all.
+        // The long name and the pictogram are what the CRT's component list shows; the short name is
+        // still what recipes are matched on. They are seeded together because a bay with a colour and
+        // no identity is exactly the screen this list was built to replace.
         f.channels = new PrinterFilament.Channel[5];
-        f.channels[0] = MakeChannel("RED", "Prop_Red", new Color(0.800f, 0.200f, 0.160f));
-        f.channels[1] = MakeChannel("GRN", "Prop_Green", new Color(0.240f, 0.620f, 0.320f));
-        f.channels[2] = MakeChannel("BLU", "Prop_Blue", new Color(0.160f, 0.400f, 0.780f));
-        f.channels[3] = MakeChannel("YEL", "Prop_Yellow", new Color(0.900f, 0.720f, 0.150f));
-        f.channels[4] = MakeChannel("GREY", null, new Color(0.520f, 0.530f, 0.560f));
+        f.channels[0] = MakeChannel("RED", "Prop_Red", new Color(0.800f, 0.200f, 0.160f),
+                                    "BATTERY", PrinterIconKind.Battery);
+        f.channels[1] = MakeChannel("GRN", "Prop_Green", new Color(0.240f, 0.620f, 0.320f),
+                                    "CPU", PrinterIconKind.Chip);
+        f.channels[2] = MakeChannel("BLU", "Prop_Blue", new Color(0.160f, 0.400f, 0.780f),
+                                    "SERVO", PrinterIconKind.Motor);
+        f.channels[3] = MakeChannel("YEL", "Prop_Yellow", new Color(0.900f, 0.720f, 0.150f),
+                                    "COIL", PrinterIconKind.Coil);
+        f.channels[4] = MakeChannel("GREY", null, new Color(0.520f, 0.530f, 0.560f),
+                                    "FILAMENT", PrinterIconKind.Spool);
 
         EditorUtility.SetDirty(f);
         return f;
     }
 
-    static PrinterFilament.Channel MakeChannel(string name, string existingMaterial, Color colour)
+    static PrinterFilament.Channel MakeChannel(string name, string existingMaterial, Color colour,
+                                               string label, PrinterIconKind icon)
     {
         PrinterFilament.Channel c = new PrinterFilament.Channel();
         c.name = name;
+        c.label = label;
+        c.icon = icon;
         c.colour = colour;
         c.grams = 0f;                                                    // the loop starts empty
 

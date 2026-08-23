@@ -43,9 +43,18 @@ public class PrinterFilament : MonoBehaviour
     [System.Serializable]
     public class Channel
     {
-        [Tooltip("Shown on the CRT. Keep it to four characters or fewer: the stock row on a 26-column " +
-                 "screen has room for five of these side by side and nothing more.")]
+        [Tooltip("The channel's short code, used by recipes and by the console log. Keep it to four " +
+                 "characters or fewer - it is what a MaterialUnit is matched against by name.")]
         public string name = "RED";
+
+        [Tooltip("What this material IS, spelled out for the CRT's component list, e.g. SERVO MOTOR. " +
+                 "Left empty the list falls back to the short code, which tells a player who has never " +
+                 "seen the bench nothing at all. Around 15 characters is the most that fits.")]
+        public string label = "";
+
+        [Tooltip("Pictogram drawn beside the label on the CRT. Pick the one that looks like the props " +
+                 "the player actually feeds into the hatch for this colour.")]
+        public PrinterIconKind icon = PrinterIconKind.Block;
 
         [Tooltip("Match colour for classifying deposits AND the colour the printed part comes out. " +
                  "Compared against the deposited prop's material base colour in linear RGB.")]
@@ -58,6 +67,12 @@ public class PrinterFilament : MonoBehaviour
         [Tooltip("Grams currently in stock. This is the save state - edit it to seed a scene with " +
                  "material already loaded.")]
         public float grams;
+
+        /// <summary>The long name if there is one, otherwise the short code. Never empty.</summary>
+        public string DisplayLabel
+        {
+            get { return string.IsNullOrEmpty(label) ? name : label; }
+        }
     }
 
     // ------------------------------------------------------------------------------------- inventory

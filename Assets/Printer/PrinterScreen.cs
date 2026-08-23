@@ -1,6 +1,6 @@
-// =====================================================================================================
+﻿// =====================================================================================================
 //  PrinterScreen.cs
-//  The printer's user interface: a 320x240 phosphor CRT drawn one texel at a time into a Texture2D and
+//  The printer's user interface: a 512x384 phosphor CRT drawn one texel at a time into a Texture2D and
 //  mapped onto the monitor's own curved glass. Unity 6000.5 / URP. No namespace.
 //
 //  WHY THE SCREEN IS A FRAMEBUFFER AND NOT A CANVAS
@@ -8,13 +8,59 @@
 //  The alternative is a world-space Canvas rendered by a second Camera into a RenderTexture, and it
 //  costs a camera, a render target, a canvas, a raycaster, an EventSystem it will never use, a font
 //  asset this project does not have (see PrinterGlyphs), and a flat quad that cannot follow the CRT's
-//  24 mm of barrel curvature. What it buys is text layout - and this screen has eleven strings on it.
+//  24 mm of barrel curvature. What it buys is text layout - and this screen lays itself out in about
+//  eighty lines of integer arithmetic.
 //
 //  Drawing into a Color32[] instead gives exact control of every texel, which is what a period CRT
 //  needs: hard aliased glyphs, one-texel rules, and scanlines that are actually one row apart rather
 //  than a texture stretched over an unknown number of pixels. Uploading it is one SetPixels32 plus
-//  Apply(false) - about 300 KB/s at the shipped 20 Hz, which is also the refresh rate that makes it
+//  Apply(false) - about 3.9 MB/s at the shipped 20 Hz, which is also the refresh rate that makes it
 //  read as a machine display rather than as a game HUD.
+//
+//  THE LAYOUT: TWO COLUMNS AND A CALL TO ACTION
+//  --------------------------------------------
+//      +------------------------------------------------------------+
+//      |     КОМПОНЕНТЫ          |            ОБЪЕКТ                 |
+//      |  ---------------------- | --------------------------------  |
+//      |  [ICON]  SERVO MOTOR    |            TRACKS            1/2  |
+//      |          [===|=====] 4/8|               ^                   |
+//      |  [ICON]  ACTUATOR       |         (wireframe)               |
+//      |          [==|======] 2/8|               v                   |
+//      |  [ICON]  COIL           |                                   |
+//      |          [=|=======] 1/8|  COST                      175G   |
+//      |  --------------------------------------------------------   |
+//      |               PRESS [SELECT] TO                             |
+//      |                START PRINTING                               |
+//      +------------------------------------------------------------+
+//
+//  SIZE IS THE WHOLE DESIGN
+//  ------------------------
+//  This CRT is not read leaning into it. It is read from where the player stands to drive the arm,
+//  where its 34 cm face covers roughly 400 screen pixels - so anything drawn smaller than about a
+//  twentieth of the picture's height is a texture, not a word. That single fact decides everything
+//  else on this screen:
+//
+//    - the text unit is _h/128, which makes the body type 21 texels tall at 512x384;
+//    - the left column lists ONLY the bays this print needs, because five rows of everything forces
+//      the type down to a size at which none of the five can be read;
+//    - the row count sizes its own pictograms and type, so three components come out huge and five
+//      come out merely large;
+//    - the counts are in units ("4/8"), not grams ("100/200G"), because three characters fit where
+//      eight do not;
+//    - status and width have no readout of their own at all. They are shouted by the band across the
+//      foot, at the largest type on the screen, in the only case where they matter.
+//
+//  What is left is what a player actually asks the machine: what does this need, have I got it, what
+//  is it going to make, and what do I press.
+//
+//  EVERY DIMENSION IS DERIVED, NOTHING IS TUNED
+//  --------------------------------------------
+//  The old layout was a stack of constants that only added up at 320x240. This one derives a single
+//  text unit u from the texture height (u = 3 at the shipped 512x384, 2 at 320x240) and lays out from
+//  the OUTSIDE IN: the caption takes one text row off the top, the prompt band takes two large rows
+//  off the bottom, and the columns divide whatever is left. Change the resolution and everything
+//  still lands; change the font and the same is true, because no number below is a texel count that
+//  was measured against a screenshot.
 //
 //  THE SURFACE IT LANDS ON
 //  -----------------------
@@ -49,10 +95,10 @@ public class PrinterScreen : MonoBehaviour
              "a much better failure than a blank rectangle.")]
     public Printer3DMachine machine;
 
-    [Tooltip("Ledger the stock bars are read from. Falls back to the machine's own ledger.")]
+    [Tooltip("Ledger the component list is read from. Falls back to the machine's own ledger.")]
     public PrinterFilament filament;
 
-    [Tooltip("Recycling hatch, so a deposit can be flashed on screen as it lands. Optional.")]
+    [Tooltip("Recycling hatch, so a deposit can be flashed on the bay it landed in. Optional.")]
     public PrinterIntake intake;
 
     [Tooltip("Renderer that carries the picture. Left empty, the one on this GameObject is used.")]
@@ -60,13 +106,12 @@ public class PrinterScreen : MonoBehaviour
 
     // --------------------------------------------------------------------------------------- display
     [Header("Display")]
-    [Tooltip("Texel width. 320x240 over a 34 cm CRT read from 1.35 m is about 0.9 screen pixels per " +
-             "texel at 1080p, which is the point where a 2x bitmap font is comfortably legible and a " +
-             "1x one is not.")]
-    [Range(128, 1024)] public int textureWidth = 320;
+    [Tooltip("Texel width. 512x384 is what the two-column layout needs: at 320 the component names have " +
+             "to drop to the 1x font, and the 1x font is not comfortably legible across the bench.")]
+    [Range(128, 1024)] public int textureWidth = 512;
 
     [Tooltip("Texel height. Keep the 4:3 ratio: the CRT's own front face measures 1.326 wide to tall.")]
-    [Range(96, 768)] public int textureHeight = 240;
+    [Range(96, 768)] public int textureHeight = 384;
 
     [Tooltip("Redraws per second. Low on purpose - a display that updates every frame reads as a game " +
              "overlay, and this one is meant to read as hardware.")]
@@ -74,6 +119,26 @@ public class PrinterScreen : MonoBehaviour
 
     [Tooltip("Darkening applied to every second row. 0 removes the scanlines entirely.")]
     [Range(0f, 0.6f)] public float scanlineStrength = 0.22f;
+
+    // -------------------------------------------------------------------------------------- captions
+    [Header("Captions")]
+    [Tooltip("Heading over the material bays. Keep it SHORT - it is fitted to the column, so a long " +
+             "one simply comes out smaller. Cyrillic is supported (see PrinterGlyphs), because the " +
+             "rest of this game's interface is Russian.")]
+    public string componentsCaption = "КОМПОНЕНТЫ";
+
+    [Tooltip("Heading over the model preview. Same rule: short, or it shrinks.")]
+    public string objectCaption = "ОБЪЕКТ";
+
+    [Tooltip("Name of the console key that starts a print, as it appears in the prompt across the foot " +
+             "of the screen. It is the middle key on the bench - the one the arm presses.")]
+    public string promptKeyLabel = "SELECT";
+
+    [Tooltip("Heading while the drive is reading a disk.")]
+    public string readingCaption = "ЧТЕНИЕ ДИСКА";
+
+    [Tooltip("Heading over a disk that has been read.")]
+    public string blueprintCaption = "ЧЕРТЁЖ";
 
     // --------------------------------------------------------------------------------------- palette
     [Header("Phosphor palette")]
@@ -109,6 +174,9 @@ public class PrinterScreen : MonoBehaviour
     static readonly int s_baseMapId = Shader.PropertyToID("_BaseMap");
     static readonly int s_mainTexId = Shader.PropertyToID("_MainTex");
     static readonly int s_emissionMapId = Shader.PropertyToID("_EmissionMap");
+
+    /// <summary>Seconds a credited deposit stays flagged on the bay it landed in.</summary>
+    const float DepositFlashSeconds = 2.5f;
 
     // ========================================================================================== setup
     void Reset()
@@ -200,237 +268,624 @@ public class PrinterScreen : MonoBehaviour
 
         if (machine == null)
         {
-            TextCentred(_h / 2 - 8, "NO MACHINE", 2, colourAlarm);
+            TextCentred(_h / 2 - PrinterGlyphs.Height, "NO MACHINE", TextUnit(), colourAlarm);
             Scanlines();
             return;
         }
 
-        // --- layout rails, derived BOTTOM-UP from the texture height. The prompt block is the one
-        //     thing that must never be clipped, so it is placed first against the inner edge and
-        //     everything above it takes what is left. Laying out top-down instead is how the second
-        //     prompt line ends up drawn over the bezel at any height but the one it was tuned at.
-        int line = PrinterGlyphs.Height * 2;        // one line of scale-2 text
-        int left = 12;
-        int right = _w - 12;
+        int u = TextUnit();
+        int line = PrinterGlyphs.Height * u;
 
-        int promptY = _h - 12 - (line * 2 + 4 + 6);
-        int ruleC = promptY - 6;
-        int stockY = ruleC - 24;
-        int infoY = stockY - line - 4;
-        int ruleB = infoY - 6;
-        int wireBottom = ruleB - 4;
-        int titleY = 11;
-        int ruleA = titleY + line + 5;
-        int wireTop = ruleA + 5;
+        // --- the rails. Outside in: captions off the top, prompt band off the bottom, the columns take
+        //     what is left. Nothing here is a texel count measured against a screenshot.
+        int left = 10;
+        int right = _w - 11;
+        int gutter = 4 * u;
+        int split = left + Mathf.RoundToInt((right - left - gutter) * 0.64f);
+        int rightLeft = split + gutter;
 
-        DrawTitle(titleY);
-        HLine(left, right, ruleA, colourDim);
+        int capTop = 9;
+        int capBottom = capTop + line + 4;
 
-        DrawArrows(wireTop, wireBottom);
-        DrawPreview(44, wireTop + 2, _w - 88, wireBottom - wireTop - 4);
+        // Two rows of the LARGE font, plus the strip the dwell underline lives in. The prompt is the
+        // one thing on this screen a player must be able to read while walking past it.
+        int bandH = PrinterGlyphs.Height * (u + 1) * 2 + 3 * u + 6;
+        int bandTop = _h - 11 - bandH;
 
-        HLine(left, right, ruleB, colourDim);
-        DrawCostLine(left, right, infoY);
-        DrawStock(left, right, stockY);
-        HLine(left, right, ruleC, colourDim);
-        DrawPrompt(left, right, promptY);
+        int midTop = capBottom + 5;
+        int midBottom = bandTop - 10;
+
+        // A disk in the drive owns the whole upper half while it is being read and for a few seconds
+        // after: what the player just did is more interesting than what was on screen before it. The
+        // band underneath is untouched, so the prompt and the refusals are in the same place either way.
+        PrinterDiskDrive drive = machine.diskDrive;
+        if (drive != null && drive.PageVisible) DrawDiskPage(left, right, capTop, midBottom, u, drive);
+        else
+        {
+            DrawCaptions(left, split, rightLeft, right, capTop, line, u);
+            HLine(left, right, capBottom, colourDim);
+
+            VLine(split + gutter / 2, midTop, midBottom, colourDim);
+            DrawComponents(left, split, midTop, midBottom, u);
+            DrawObjectPanel(rightLeft, right, midTop, midBottom, u);
+        }
+
+        HLine(left, right, bandTop - 5, colourDim);
+        DrawBand(left, right, bandTop, bandH, u);
 
         Scanlines();
     }
 
-    void DrawTitle(int y)
+    /// <summary>
+    /// Text unit: 3 at the shipped 512x384, 2 at 320x240. Every glyph on screen is a multiple of it.
+    ///
+    /// The divisor is the whole legibility budget in one number. The CRT is read from the far side of
+    /// the bench, where its 34 cm face covers about 400 screen pixels at 1080p - so a glyph has to be
+    /// roughly a twentieth of the picture's HEIGHT to be read at a glance rather than squinted at.
+    /// 7 texels of _h/128 is exactly that. Anything smaller is decoration, which is why this screen
+    /// now shows three big rows instead of five small ones.
+    /// </summary>
+    int TextUnit()
     {
-        PrinterModel m = (machine.State == PrinterState.Printing || machine.State == PrinterState.Warmup)
-                       ? machine.ActiveJob : machine.SelectedModel;
+        return Mathf.Max(1, Mathf.RoundToInt(_h / 128f));
+    }
 
-        string name = (m != null) ? m.displayName : "NO MODELS";
-        TextCentred(y, name, 2, colourBright);
-
-        // The catalogue position, small, in the top-left corner - the reference art has no such thing
-        // but a carousel with no position indicator is a carousel you get lost in.
-        if (machine.ModelCount > 0)
+    /// <summary>The model the screen is talking about: the running job while there is one, else the selection.</summary>
+    PrinterModel ShownModel
+    {
+        get
         {
-            string pos = (machine.selected + 1) + "/" + machine.ModelCount;
-            Text(12, y + 2, pos, 1, colourDim);
+            return (machine.State == PrinterState.Printing || machine.State == PrinterState.Warmup)
+                 ? machine.ActiveJob : machine.SelectedModel;
         }
     }
 
-    void DrawArrows(int top, int bottom)
+    // ======================================================================================= captions
+    /// <summary>One row, one caption per column. Both are fitted to their column rather than wrapped:
+    /// a heading that has to wrap is a heading that is too long for a screen read from three metres.</summary>
+    void DrawCaptions(int left, int split, int rightLeft, int right, int y, int line, int u)
     {
-        int midY = (top + bottom) / 2 - PrinterGlyphs.Height * 4 / 2;
+        int leftScale = FitScale(componentsCaption, split - left, u, 1);
+        Text(left + (split - left - Ink(componentsCaption, leftScale)) / 2, y,
+             componentsCaption, leftScale, colourBright);
+
+        int capScale = FitScale(objectCaption, right - rightLeft, u, 1);
+        Text(rightLeft + (right - rightLeft - Ink(objectCaption, capScale)) / 2, y,
+             objectCaption, capScale, colourBright);
+    }
+
+    // ====================================================================================== disk page
+    /// <summary>
+    /// What the computer shows while it has a disk: the drive working, then the page off the disk -
+    /// heading, the text on it, and the part it will build turning under them.
+    ///
+    /// This deliberately takes the WHOLE upper half rather than squeezing into the object panel. A
+    /// blueprint arriving is the only event in this machine's life that is worth interrupting the
+    /// screen for, and prose at the size the bays are drawn at would be unreadable anyway.
+    /// </summary>
+    void DrawDiskPage(int left, int right, int y0, int y1, int u, PrinterDiskDrive drive)
+    {
+        PrinterDisk disk = drive.Disk;
+        if (disk == null) return;
+
+        int line = PrinterGlyphs.Height * u;
+        int width = right - left;
+        bool reading = (drive.State == PrinterDriveState.Pulling ||
+                        drive.State == PrinterDriveState.Reading);
+
+        // --- heading
+        string caption = reading ? readingCaption : blueprintCaption;
+        int capScale = FitScale(caption, width, u, 1);
+        Text(left + (width - Ink(caption, capScale)) / 2, y0, caption, capScale, colourBright);
+
+        int rule = y0 + line + 4;
+        HLine(left, right, rule, colourDim);
+
+        // --- the disk's own title, the biggest thing on the page
+        string title = disk.Heading.ToUpperInvariant();
+        int titleScale = FitScale(title, width, u + 1, 1);
+        int titleY = rule + 6;
+        Text(left + (width - Ink(title, titleScale)) / 2, titleY,
+             title, titleScale, reading ? colourNormal : colourBright);
+
+        int y = titleY + PrinterGlyphs.Height * titleScale + 8;
+
+        if (reading)
+        {
+            // A bar, not a spinner: the read has a known length and a bar is the only honest way to
+            // say so. It also gives the eye something to watch for two seconds.
+            int barH = 3 * u + 2;
+            int barY = y + line;
+            Frame(left, barY, width, barH, 1, colourNormal);
+
+            int fill = Mathf.RoundToInt((width - 4) * Mathf.Clamp01(drive.Read01));
+            if (fill > 0) FillRect(left + 2, barY + 2, fill, barH - 4, colourBright);
+
+            string pct = Mathf.RoundToInt(drive.Read01 * 100f) + "%";
+            Text(left + (width - Ink(pct, u)) / 2, barY + barH + 6, pct, u, colourDim);
+            return;
+        }
+
+        // --- the page itself, at the largest size it fits in
+        int notesScale = u;
+        int step = PrinterGlyphs.Height * notesScale + 4;
+        int room = Mathf.Max(1, (y1 - y - 4) / step);
+        int maxLines = Mathf.Min(room, 4);
+
+        if (!string.IsNullOrEmpty(disk.notes))
+        {
+            if (WrapCount(disk.notes, width, notesScale) > maxLines)
+            {
+                notesScale = Mathf.Max(1, u - 1);
+                step = PrinterGlyphs.Height * notesScale + 4;
+                maxLines = Mathf.Min(Mathf.Max(1, (y1 - y - 4) / step), 5);
+            }
+
+            int drawn = WrapCentred(left, right, y, disk.notes, notesScale, colourNormal, maxLines, step);
+            y += drawn * step + 6;
+        }
+
+        // --- and the part itself, turning, in whatever is left
+        PrinterModel m = disk.Blueprint;
+        int previewH = y1 - y;
+        if (m != null && previewH > 24) DrawPreviewOf(m, left, y, width, previewH);
+        else if (m == null)
+        {
+            string none = "NO PART ON THIS DISK";
+            int s = FitScale(none, width, u, 1);
+            Text(left + (width - Ink(none, s)) / 2, y + 4, none, s, colourDim);
+        }
+    }
+
+    // ================================================================================= component bays
+    // Row indices, resolved once per frame into a field so the list costs no garbage.
+    readonly int[] _rows = new int[16];
+
+    /// <summary>
+    /// The bays THIS print needs, one big row each - not the whole ledger. Five rows of everything is,
+    /// at the size this screen is actually read from, five rows of nothing: the type has to halve to
+    /// fit them, and then none of it can be read at all. A model priced by volume, or one nothing can
+    /// pay for, falls back to listing every bay - that is the case where the player is shopping.
+    /// </summary>
+    void DrawComponents(int x0, int x1, int y0, int y1, int u)
+    {
+        if (filament == null || filament.ChannelCount <= 0)
+        {
+            Text(x0, y0, "NO LEDGER", u, colourAlarm);
+            return;
+        }
+
+        int n = 0;
+        for (int i = 0; i < filament.ChannelCount && n < _rows.Length; i++)
+            if (RequiredGrams(i) > 0.01f) _rows[n++] = i;
+
+        if (n == 0)
+            for (int i = 0; i < filament.ChannelCount && n < _rows.Length; i++) _rows[n++] = i;
+
+        if (n == 0) return;
+
+        int pitch = (y1 - y0) / n;
+        if (pitch < PrinterGlyphs.Height + 6) return;        // nowhere to put even a name: draw nothing
+
+        // The pictogram is sized by the row, and the type by the longest name in the list, so the whole
+        // column grows when there are three components and shrinks when there are five - without any
+        // row ever ending up in a size of its own, which is what makes a list look broken.
+        // The icon is capped AT the text unit, not above it. A taller row will happily grow the picture
+        // to fill itself, and every texel it takes is a texel the name loses - and a name that has to
+        // drop a size to fit is unreadable from the bench, which is the one thing this list must not be.
+        int iconScale = Mathf.Clamp((pitch - 8) / PrinterIcons.Height, 1, u);
+        int textX = x0 + PrinterIcons.Width * iconScale + 3 * u;
+
+        // The name shares its line with the count, so the count's column comes off the width EVERY
+        // name is measured against - otherwise the longest one fits by the arithmetic and collides on
+        // the screen. Four characters covers "12/8", which is more units than any recipe here uses.
+        int countRoom = Ink("12/8", u) + 3 * u;
+        int nameRoom = x1 - textX - countRoom;
+
+        // One size for the whole list, and never below u-1: a single over-long label is worth a clipped
+        // word, not a column of type nobody can read.
+        int floor = Mathf.Max(1, u - 1);
+        int nameScale = Mathf.Clamp((pitch - 10) / PrinterGlyphs.Height, floor, u);
+        for (int r = 0; r < n; r++)
+        {
+            PrinterFilament.Channel ch = filament.GetChannel(_rows[r]);
+            if (ch == null) continue;
+            nameScale = Mathf.Min(nameScale, FitScale(ch.DisplayLabel, nameRoom, nameScale, floor));
+        }
+
+        for (int r = 0; r < n; r++)
+            DrawComponentRow(x0, x1, textX, y0 + r * pitch, pitch, _rows[r], iconScale, nameScale, u);
+    }
+
+    /// <summary>
+    /// One material bay, at the size the room is read from: a big coloured pictogram, the name, and a
+    /// stock bar with the amount this print wants ticked on it. No bay number, no separate swatch, no
+    /// gram counts - the icon carries the colour, and anything that had to be written in the smallest
+    /// type on the old screen was, from where the player stands, not written at all.
+    ///
+    /// The count is in UNITS, not grams: a recipe is authored in units, the hatch pays out in units,
+    /// and "4/8" is three characters where "100/200G" is eight.
+    /// </summary>
+    void DrawComponentRow(int x0, int x1, int textX, int y, int h, int index,
+                          int iconScale, int nameScale, int u)
+    {
+        PrinterFilament.Channel ch = filament.GetChannel(index);
+        if (ch == null) return;
+
+        float needGrams = RequiredGrams(index);
+        bool wanted = needGrams > 0.01f;
+        bool shortfall = wanted && ch.grams < needGrams - 0.01f;
+
+        Color32 chip = ToColour32(ch.colour);
+        Color32 ink = shortfall ? colourAlarm : (wanted ? colourBright : colourNormal);
+        if (!wanted) chip = Dimmed(chip, 0.7f);
+
+        int cy = y + h / 2;
+        int nameH = PrinterGlyphs.Height * nameScale;
+        int countScale = nameScale;                          // the count is data, not a footnote
+
+        // Half the height of the type beside it. A stock gauge is read as a SHAPE - how far along is
+        // the fill, is the tick behind it - and a shape three texels tall is a scratch on the glass by
+        // the time the CRT has been sampled down to the pixels it covers on the player's monitor.
+        int barH = Mathf.Max(4, PrinterGlyphs.Height * nameScale / 2);
+        int top = y + (h - (nameH + 4 + barH + 2)) / 2;
+
+        // --- pictogram, framed the way the reference art frames its thumbnails
+        int iconW = PrinterIcons.Width * iconScale;
+        int iconH = PrinterIcons.Height * iconScale;
+        Frame(x0 - 2, cy - iconH / 2 - 2, iconW + 4, iconH + 4, 1, colourDim);
+        DrawIcon(x0, cy - iconH / 2, ch.icon, iconScale, chip, wanted);
+
+        int textW = x1 - textX;
+        if (textW < PrinterGlyphs.Advance * nameScale) return;
+
+        // --- how much this print wants against how much is in the bay, in UNITS, on the name's line.
+        float perUnit = (machine != null) ? Mathf.Max(1f, machine.gramsPerUnit) : 25f;
+        string count = wanted
+            ? Mathf.CeilToInt(needGrams / perUnit) + "/" + Mathf.FloorToInt(ch.grams / perUnit)
+            : Mathf.FloorToInt(ch.grams / perUnit).ToString();
+        Color32 countInk = shortfall ? colourAlarm : (wanted ? colourBright : colourDim);
+
+        if (intake != null && intake.LastDepositChannel == index &&
+            intake.SecondsSinceDeposit < DepositFlashSeconds && intake.LastDepositGrams > 0.5f)
+        {
+            count = "+" + Mathf.RoundToInt(intake.LastDepositGrams) + "G";
+            countInk = Blink(3f) ? colourBright : colourNormal;
+        }
+
+        int countW = Ink(count, countScale);
+        TextRight(x1, top + PrinterGlyphs.Height * (nameScale - countScale) / 2, count, countScale, countInk);
+
+        // --- name, in whatever the count leaves
+        Text(textX, top, Clip(ch.DisplayLabel.ToUpperInvariant(), textW - countW - 3 * u, nameScale),
+             nameScale, ink);
+
+        // --- stock bar against the bay's capacity, with what this print wants ticked on it. The tick
+        //     is the point: "am I above the line" is the only question this row has to answer.
+        int barY = top + nameH + 4;
+        float cap = Mathf.Max(1f, filament.capacityPerChannel);
+        Frame(textX, barY, textW, barH + 2, 1, colourDim);
+
+        int fill = Mathf.RoundToInt((textW - 2) * Mathf.Clamp01(ch.grams / cap));
+        if (fill > 0) FillRect(textX + 1, barY + 1, fill, barH, chip);
+
+        if (wanted)
+        {
+            // Two texels, not one: at the size this screen is sampled down to on the player's monitor,
+            // a one-texel mark is a coin toss between drawn and gone.
+            int tick = Mathf.RoundToInt((textW - 2) * Mathf.Clamp01(needGrams / cap));
+            FillRect(textX + 1 + tick, barY - 2, Mathf.Max(2, u - 1), barH + 6,
+                     shortfall ? colourAlarm : colourBright);
+        }
+    }
+
+    /// <summary>
+    /// Grams of one channel the shown model needs. A model with a recipe names its channels outright;
+    /// one priced by volume takes the whole cost out of whichever single bay is paying for it.
+    /// </summary>
+    float RequiredGrams(int channel)
+    {
+        PrinterModel m = ShownModel;
+        if (m == null || filament == null) return 0f;
+
+        if (m.recipe != null && m.recipe.Length > 0)
+        {
+            float g = 0f;
+            for (int i = 0; i < m.recipe.Length; i++)
+            {
+                if (m.recipe[i].units <= 0) continue;
+                if (machine.ChannelByName(m.recipe[i].channelName) != channel) continue;
+                g += m.recipe[i].units * machine.gramsPerUnit;
+            }
+            return g;
+        }
+
+        if (m != machine.SelectedModel) return 0f;           // no per-job quote for a volume-priced run
+
+        int paying = (machine.State == PrinterState.Printing || machine.State == PrinterState.Warmup)
+                   ? machine.ActiveChannel : machine.SelectedAffordableChannel;
+        return (paying == channel) ? machine.SelectedCostGrams : 0f;
+    }
+
+    // ==================================================================================== object panel
+    void DrawObjectPanel(int x0, int x1, int y0, int y1, int u)
+    {
+        int line = PrinterGlyphs.Height * u;
+
+        // --- what is selected, spelled out, with the catalogue position as PIPS rather than as "1/2".
+        //     Two characters of small type are two characters of nothing at this distance; four solid
+        //     squares are still four solid squares.
+        PrinterModel m = ShownModel;
+        string name = (m != null) ? m.displayName : "NO MODELS";
+
+        int count = Mathf.Min(machine.ModelCount, 8);
+        int pip = u + 1;
+        int pipsW = (count > 1) ? count * pip + (count - 1) * (pip / 2) + 3 * u : 0;
+
+        // Centred in what the pips leave, not in the column: a name that fills the column is exactly
+        // the case where the two would touch.
+        int nameScale = FitScale(name, (x1 - x0) - pipsW, u, 1);
+        Text(x0 + (x1 - pipsW - x0 - Ink(name, nameScale)) / 2, y0, name, nameScale, colourBright);
+
+        for (int i = 0; i < count && pipsW > 0; i++)
+        {
+            int px = x1 - pipsW + 3 * u + i * (pip + pip / 2);
+            FillRect(px, y0 + (line - pip) / 2, pip, pip,
+                     (i == machine.selected) ? colourBright : colourDim);
+        }
+
+        y0 += line + 4;
+
+        // --- price, on the bottom rail of the panel. Everything else the old readout carried - status,
+        //     width - is shouted by the band instead, at four times this size, where it is needed.
+        int infoTop = y1 - line;
+
+        // --- the browse chevrons, above and below the model, where the reference art puts them. Each
+        //     carries its key's dwell as a fill bar, so a press that is charging is visible on screen.
+        int cx = (x0 + x1) / 2;
+        int hw = 8 * u;
+        int hh = 5 * u;
+        int thick = 2 * u;
+        int chevH = hh + thick;
+
         float prev = (machine.previousButton != null) ? machine.previousButton.Press01 : 0f;
         float next = (machine.nextButton != null) ? machine.nextButton.Press01 : 0f;
         bool prevOver = (machine.previousButton != null) && machine.previousButton.IsHovered;
         bool nextOver = (machine.nextButton != null) && machine.nextButton.IsHovered;
 
-        Text(10, midY, "<", 4, prevOver ? colourBright : colourNormal);
-        Text(_w - 30, midY, ">", 4, nextOver ? colourBright : colourNormal);
+        int downY = infoTop - 6 - chevH;
+        DrawChevron(cx, y0 + 1, hw, hh, true, thick, prevOver ? colourBright : colourNormal);
+        DrawChevron(cx, downY, hw, hh, false, thick, nextOver ? colourBright : colourNormal);
 
-        // A fill bar under each arrow: the console key's dwell, mirrored on screen, so the player can
-        // see the press charging without looking away from the display.
-        int barY = midY + PrinterGlyphs.Height * 4 + 6;
-        DrawMiniBar(10, barY, 20, 4, prev, colourBright);
-        DrawMiniBar(_w - 30, barY, 20, 4, next, colourBright);
+        if (prev > 0.001f) FillRect(cx - hw, y0 + 1 + chevH + 2, Mathf.RoundToInt(2 * hw * prev), thick, colourBright);
+        if (next > 0.001f) FillRect(cx - hw, downY - thick - 2, Mathf.RoundToInt(2 * hw * next), thick, colourBright);
+
+        int previewTop = y0 + chevH + 5;
+        DrawPreview(x0 + 2, previewTop, (x1 - x0) - 4, downY - 5 - previewTop);
+
+        // --- the price, and nothing else. Label left, number right, both at full size.
+        string cost = Mathf.RoundToInt(machine.SelectedCostGrams) + "G";
+        Color32 costInk = (machine.SelectedAffordableChannel >= 0) ? colourBright : colourAlarm;
+        int costScale = FitScale(cost, (x1 - x0) - Ink("COST", u) - 4 * u, u, 1);
+
+        Text(x0, infoTop, "COST", u, colourNormal);
+        TextRight(x1, infoTop + PrinterGlyphs.Height * (u - costScale) / 2, cost, costScale, costInk);
     }
 
-    void DrawMiniBar(int x, int y, int w, int h, float t, Color32 c)
+    static bool IsRefusal(string s)
     {
-        if (t <= 0.001f) return;
-        FillRect(x, y, Mathf.RoundToInt(w * Mathf.Clamp01(t)), h, c);
+        return s.Contains("NOT ENOUGH") || s.Contains("TOO WIDE") || s.Contains("REMOVE") ||
+               s.Contains("EMPTY") || s.Contains("NO ") || s.Contains("NEED ");
     }
 
-    void DrawCostLine(int left, int right, int y)
+    // ===================================================================================== prompt band
+    void DrawBand(int left, int right, int y, int h, int u)
     {
-        float cost = machine.SelectedCostGrams;
-        int channel = machine.SelectedAffordableChannel;
-
-        // Cost is quoted for what is SELECTED even mid-print, because the player is browsing for the
-        // next job while this one runs; the progress readout below already says what is happening now.
-        Text(left, y, "COST", 2, colourDim);
-        Text(left + 5 * PrinterGlyphs.Advance * 2, y, Mathf.RoundToInt(cost) + "G", 2,
-             (channel >= 0) ? colourNormal : colourAlarm);
-
-        string label = "---";
-        Color32 swatch = colourDim;
-        if (filament != null)
-        {
-            int show = (channel >= 0) ? channel : filament.RichestChannel;
-            PrinterFilament.Channel ch = filament.GetChannel(show);
-            if (ch != null)
-            {
-                label = ch.name;
-                swatch = ToColour32(ch.colour);
-            }
-        }
-
-        int labelW = PrinterGlyphs.MeasureWidth(label, 2);
-        int swatchW = 12;
-        int x = right - labelW - swatchW - 4;
-        FillRect(x, y + 2, swatchW, 10, swatch);
-        Text(x + swatchW + 4, y, label, 2, colourNormal);
-    }
-
-    void DrawStock(int left, int right, int y)
-    {
-        if (filament == null) return;
-
-        int n = filament.ChannelCount;
-        if (n <= 0) return;
-
-        int gap = 4;
-        int cell = (right - left - gap * (n - 1)) / n;
-        if (cell < 8) return;
-
-        for (int i = 0; i < n; i++)
-        {
-            PrinterFilament.Channel ch = filament.GetChannel(i);
-            if (ch == null) continue;
-
-            int x = left + i * (cell + gap);
-            float t = Mathf.Clamp01(ch.grams / Mathf.Max(1f, filament.capacityPerChannel));
-
-            Frame(x, y, cell, 10, 1, colourDim);
-            int inner = Mathf.RoundToInt((cell - 2) * t);
-            if (inner > 0) FillRect(x + 1, y + 1, inner, 8, ToColour32(ch.colour));
-
-            // Grams under the bar, in the smallest type on the screen. Three digits at scale 1 is
-            // 18 texels, which fits a cell as narrow as 56 px / 5 channels.
-            Text(x, y + 12, Mathf.RoundToInt(ch.grams).ToString(), 1, colourDim);
-        }
-    }
-
-    void DrawPrompt(int left, int right, int y)
-    {
-        string status = machine.StatusMessage;
         PrinterState state = machine.State;
 
         if (state == PrinterState.Printing || state == PrinterState.Warmup)
         {
-            DrawProgress(left, right, y, state);
+            DrawProgress(left, right, y, h, u, state);
             return;
         }
 
-        // A live refusal outranks the standing prompt: the player just pressed something.
-        if (!string.IsNullOrEmpty(status))
+        // The drive has the machine's attention while it is swallowing a disk. Leaving the print prompt
+        // up would be an invitation to start a job with the blueprint half read.
+        PrinterDiskDrive drive = machine.diskDrive;
+        if (drive != null && (drive.State == PrinterDriveState.Pulling ||
+                              drive.State == PrinterDriveState.Reading))
         {
-            bool bad = status.Contains("NOT ENOUGH") || status.Contains("TOO WIDE") ||
-                       status.Contains("REMOVE") || status.Contains("EMPTY");
-            Color32 c = bad ? colourAlarm : colourWarn;
-            if (bad && Blink(3.5f)) c = colourBright;
-            TextCentred(y, status, 2, c);
+            BandLines(left, right, y, h, u, "STAND BY", "", Blink(2.5f) ? colourBright : colourNormal,
+                      colourDim);
+            return;
+        }
+
+        // A live message from the machine outranks the standing state: the player just pressed
+        // something and is owed an answer. This band is the only place one is given now.
+        string message = machine.StatusMessage;
+        if (!string.IsNullOrEmpty(message))
+        {
+            bool bad = IsRefusal(message);
+            BandLines(left, right, y, h, u, message, "",
+                      bad ? (Blink(3.5f) ? colourBright : colourAlarm) : colourWarn, colourDim);
             return;
         }
 
         if (state == PrinterState.Ready)
         {
-            TextCentred(y, "PART READY - TAKE IT", 2, Blink(1.6f) ? colourBright : colourNormal);
-            TextCentred(y + 18, "OFF THE BED", 2, colourDim);
+            BandLines(left, right, y, h, u, "PART READY", "TAKE IT OFF THE BED",
+                      Blink(1.6f) ? colourBright : colourNormal, colourDim);
             return;
         }
 
         if (!machine.CanAffordSelected)
         {
-            TextCentred(y, "NOT ENOUGH FILAMENT", 2, Blink(2.2f) ? colourAlarm : colourWarn);
-            TextCentred(y + 18, "FEED THE HATCH", 2, colourDim);
+            BandLines(left, right, y, h, u, "NOT ENOUGH FILAMENT", "FEED PARTS INTO THE HATCH",
+                      Blink(2.2f) ? colourAlarm : colourWarn, colourDim);
             return;
         }
 
-        float armWidth = machine.ArmMaxGraspWidth;
-        if (armWidth > 0f && machine.SelectedWidthAcross > armWidth)
+        float jaw = machine.ArmMaxGraspWidth;
+        if (jaw > 0f && machine.SelectedWidthAcross > jaw)
         {
-            TextCentred(y, "TOO WIDE FOR ARM", 2, colourAlarm);
-            TextCentred(y + 18, Mathf.RoundToInt(machine.SelectedWidthAcross * 1000f) + " MM", 2, colourDim);
+            BandLines(left, right, y, h, u, "TOO WIDE FOR ARM",
+                      Mathf.RoundToInt(machine.SelectedWidthAcross * 1000f) + " MM - PICK ANOTHER",
+                      Blink(3.5f) ? colourBright : colourAlarm, colourDim);
             return;
         }
 
-        // The reference prompt, with the key it actually is on this bench.
-        float sel = (machine.selectButton != null) ? machine.selectButton.Press01 : 0f;
-        TextCentred(y, "PRESS [SELECT] TO", 2, colourNormal);
-        TextCentred(y + 18, "START PRINTING", 2, Blink(1.2f) ? colourBright : colourNormal);
-
-        // The Select key's dwell, as an underline. Four texels tall and hard against the bottom rail:
-        // there is exactly that much room left below two lines of scale-2 text.
-        if (sel > 0.001f)
-        {
-            int barW = right - left;
-            FillRect(left, y + 38, Mathf.RoundToInt(barW * sel), 4, colourBright);
-        }
+        DrawPressPrompt(left, right, y, h, u);
     }
 
-    void DrawProgress(int left, int right, int y, PrinterState state)
+    /// <summary>
+    /// The call to action, at the largest size the band will carry. One line if it fits at full size,
+    /// otherwise split after the key rather than shrunk - a prompt the player reads from across the
+    /// room is worth two rows of a band with nothing else in it.
+    /// </summary>
+    void DrawPressPrompt(int left, int right, int y, int h, int u)
+    {
+        string key = string.IsNullOrEmpty(promptKeyLabel) ? "SELECT" : promptKeyLabel.ToUpperInvariant();
+        string head = "PRESS [" + key + "]";
+        string tail = "TO START PRINTING";
+        string full = head + " " + tail;
+
+        int width = right - left;
+        int big = u + 1;
+        int one = FitScale(full, width, big, 1);
+        int split = Mathf.Min(FitScale(head, width, big, 1), FitScale(tail, width, big, 1));
+
+        // The dwell underline owns the bottom strip of the band outright. Centring the text in the
+        // whole band instead runs the bar THROUGH the second line the moment a key is touched.
+        int textH = h - 3 * u;
+
+        bool twoLines = one < big && split > one && 2 * PrinterGlyphs.Height * split + 4 <= textH;
+        Color32 keyInk = Blink(1.1f) ? colourBright : colourNormal;
+
+        // The key run is redrawn over itself in the bright tier. The font is monospaced, so its offset
+        // is exactly six advances in - no measuring, and no second string to keep in step.
+        if (twoLines)
+        {
+            int lineH = PrinterGlyphs.Height * split;
+            int top = y + (textH - 2 * lineH - 4) / 2;
+            int headX = left + (width - Ink(head, split)) / 2;
+
+            Text(headX, top, head, split, colourNormal);
+            Text(headX + 6 * PrinterGlyphs.Advance * split, top, "[" + key + "]", split, keyInk);
+            Text(left + (width - Ink(tail, split)) / 2, top + lineH + 4, tail, split, colourNormal);
+        }
+        else
+        {
+            int top = y + (textH - PrinterGlyphs.Height * one) / 2;
+            int x = left + (width - Ink(full, one)) / 2;
+
+            Text(x, top, full, one, colourNormal);
+            Text(x + 6 * PrinterGlyphs.Advance * one, top, "[" + key + "]", one, keyInk);
+        }
+
+        // The Select key's own dwell, in that reserved strip.
+        float sel = (machine.selectButton != null) ? machine.selectButton.Press01 : 0f;
+        if (sel > 0.001f)
+            FillRect(left, y + h - 2 * u, Mathf.RoundToInt(width * sel), 2 * u, colourBright);
+    }
+
+    /// <summary>A shout and, optionally, the thing to do about it. An empty second line takes no room.</summary>
+    void BandLines(int left, int right, int y, int h, int u, string top, string under,
+                   Color32 topInk, Color32 underInk)
+    {
+        int width = right - left;
+        int topScale = FitScale(top, width, u + 1, 1);
+        int topH = PrinterGlyphs.Height * topScale;
+
+        bool hasUnder = !string.IsNullOrEmpty(under);
+        int underScale = hasUnder ? FitScale(under, width, u, 1) : 0;
+        int underH = hasUnder ? PrinterGlyphs.Height * underScale + 4 : 0;
+
+        int y0 = y + (h - topH - underH) / 2;
+        Text(left + (width - Ink(top, topScale)) / 2, y0, top, topScale, topInk);
+
+        if (hasUnder)
+            Text(left + (width - Ink(under, underScale)) / 2, y0 + topH + 4, under, underScale, underInk);
+    }
+
+    void DrawProgress(int left, int right, int y, int h, int u, PrinterState state)
     {
         bool warm = (state == PrinterState.Warmup);
         float t = warm ? machine.Warmup01 : machine.Progress01;
 
-        string head = warm ? "HEATING NOZZLE"
-                           : "LAYER " + machine.LayersBuilt + "/" + machine.LayersTotal;
-        Text(left, y, head, 2, colourNormal);
+        int line = PrinterGlyphs.Height * u;
+        int barH = 3 * u + 2;
+        int width = right - left;
 
+        string head = warm ? "HEATING NOZZLE" : "LAYER " + machine.LayersBuilt + "/" + machine.LayersTotal;
         string pct = Mathf.RoundToInt(t * 100f) + "%";
-        Text(right - PrinterGlyphs.MeasureWidth(pct, 2), y, pct, 2, colourBright);
 
-        int barY = y + 16;
-        int barW = right - left;
-        Frame(left, barY, barW, 10, 1, colourNormal);
+        int y0 = y + (h - (2 * line + barH + 6)) / 2;
+        Text(left, y0, head, u, colourNormal);
+        TextRight(right, y0, pct, u, colourBright);
 
-        int fill = Mathf.RoundToInt((barW - 4) * Mathf.Clamp01(t));
-        if (fill > 0) FillRect(left + 2, barY + 2, fill, 6, warm ? colourWarn : colourBright);
+        int barY = y0 + line + 3;
+        Frame(left, barY, width, barH, 1, colourNormal);
+
+        int fill = Mathf.RoundToInt((width - 4) * Mathf.Clamp01(t));
+        if (fill > 0) FillRect(left + 2, barY + 2, fill, barH - 4, warm ? colourWarn : colourBright);
 
         // A moving hatch inside the unfilled part, so a slow print never looks frozen.
         int hatchStart = left + 2 + fill;
-        int hatchEnd = left + barW - 2;
+        int hatchEnd = left + width - 2;
         int phase = Mathf.FloorToInt(Time.time * 14f);
         for (int x = hatchStart; x < hatchEnd; x++)
         {
             if (((x + phase) % 6) != 0) continue;
-            VLine(x, barY + 2, barY + 8, colourDim);
+            VLine(x, barY + 2, barY + barH - 3, colourDim);
         }
 
-        int secs = Mathf.CeilToInt(machine.SecondsRemaining);
-        TextCentred(barY + 13, secs + "S REMAINING", 2, colourDim);
+        string tail = Mathf.CeilToInt(machine.SecondsRemaining) + "S REMAINING";
+        int tailScale = FitScale(tail, width, u, 1);
+        Text(left + (width - Ink(tail, tailScale)) / 2, barY + barH + 3, tail, tailScale, colourDim);
     }
 
-    // ====================================================================================== wireframe
+    // =========================================================================================== icons
+    /// <summary>
+    /// Stamps one pictogram. Its 'o' cells take the bay's own filament colour, which is what ties the
+    /// icon, the chip beside it and the stock bar under it into one object on the screen.
+    /// </summary>
+    void DrawIcon(int x, int y, PrinterIconKind kind, int scale, Color32 colour, bool lit)
+    {
+        Color32 bright = lit ? colourBright : colourNormal;
+        Color32 dim = lit ? colourNormal : colourDim;
+
+        for (int iy = 0; iy < PrinterIcons.Height; iy++)
+        {
+            for (int ix = 0; ix < PrinterIcons.Width; ix++)
+            {
+                byte ink = PrinterIcons.Ink(kind, ix, iy);
+                if (ink == PrinterIcons.InkNone) continue;
+
+                Color32 c = (ink == PrinterIcons.InkColour) ? colour
+                          : (ink == PrinterIcons.InkBright) ? bright : dim;
+
+                FillRect(x + ix * scale, y + iy * scale, scale, scale, c);
+            }
+        }
+    }
+
+    /// <summary>A chevron, apex up or down, drawn as two thick diagonals from the centre out.</summary>
+    void DrawChevron(int cx, int y, int halfWidth, int height, bool up, int thickness, Color32 c)
+    {
+        if (halfWidth <= 0 || height <= 0) return;
+
+        for (int i = 0; i <= halfWidth; i++)
+        {
+            int dy = up ? (height * i / halfWidth) : (height - height * i / halfWidth);
+            for (int t = 0; t < thickness; t++)
+            {
+                Px(cx - i, y + dy + t, c);
+                Px(cx + i, y + dy + t, c);
+            }
+        }
+    }
+
+    // ======================================================================================= wireframe
     /// <summary>
     /// Orthographic wireframe of the selected model, spun about its vertical axis and tilted to a
     /// three-quarter view. While a job runs the cage is CLIPPED at the printed height, so the picture
@@ -439,10 +894,14 @@ public class PrinterScreen : MonoBehaviour
     /// </summary>
     void DrawPreview(int x, int y, int w, int h)
     {
-        if (w < 8 || h < 8) return;
+        DrawPreviewOf(ShownModel, x, y, w, h);
+    }
 
-        PrinterModel m = (machine.State == PrinterState.Printing || machine.State == PrinterState.Warmup)
-                       ? machine.ActiveJob : machine.SelectedModel;
+    /// <summary>The same cage for a model that is not the selection - a blueprint being read off a disk
+    /// is not in the catalogue yet, and is exactly the thing the player wants to look at.</summary>
+    void DrawPreviewOf(PrinterModel m, int x, int y, int w, int h)
+    {
+        if (w < 8 || h < 8) return;
         if (m == null) return;
 
         Vector3[] a, b;
@@ -519,7 +978,7 @@ public class PrinterScreen : MonoBehaviour
         syOut = oy - ty * scale;
     }
 
-    // ==================================================================================== raster ops
+    // ===================================================================================== raster ops
     void Fill(Color32 c)
     {
         for (int i = 0; i < _px.Length; i++) _px[i] = c;
@@ -587,7 +1046,7 @@ public class PrinterScreen : MonoBehaviour
         }
     }
 
-    // ========================================================================================== text
+    // ============================================================================================ text
     void Text(int x, int y, string s, int scale, Color32 c)
     {
         if (string.IsNullOrEmpty(s) || scale < 1) return;
@@ -616,11 +1075,116 @@ public class PrinterScreen : MonoBehaviour
     void TextCentred(int y, string s, int scale, Color32 c)
     {
         if (string.IsNullOrEmpty(s)) return;
-        int w = PrinterGlyphs.MeasureWidth(s, scale) - scale;   // trailing gutter is not part of the ink
-        Text((_w - w) / 2, y, s, scale, c);
+        Text((_w - Ink(s, scale)) / 2, y, s, scale, c);
     }
 
-    // ========================================================================================== crt
+    void TextRight(int xRight, int y, string s, int scale, Color32 c)
+    {
+        if (string.IsNullOrEmpty(s)) return;
+        Text(xRight - Ink(s, scale), y, s, scale, c);
+    }
+
+    /// <summary>
+    /// Greedy word wrap, centred in the column, at most maxLines deep. Anything past the last line is
+    /// dropped rather than scrolled: the text comes off a disk the player can read again, and a page
+    /// that silently continues somewhere is worse than one that visibly ends.
+    /// </summary>
+    int WrapCentred(int x0, int x1, int y, string s, int scale, Color32 c, int maxLines, int step)
+    {
+        if (string.IsNullOrEmpty(s)) return 0;
+
+        int width = x1 - x0;
+        int perLine = CharsPerLine(width, scale);
+        int drawn = 0;
+        int i = 0;
+
+        while (i < s.Length && drawn < maxLines)
+        {
+            int end = NextBreak(s, ref i, perLine);
+            if (end <= i) break;
+
+            string row = s.Substring(i, end - i);
+            Text(x0 + (width - Ink(row, scale)) / 2, y + drawn * step, row, scale, c);
+
+            i = end;
+            drawn++;
+        }
+
+        return drawn;
+    }
+
+    /// <summary>Lines the same wrap would take, without drawing any of them.</summary>
+    static int WrapCount(string s, int width, int scale)
+    {
+        if (string.IsNullOrEmpty(s)) return 0;
+
+        int perLine = CharsPerLine(width, scale);
+        int lines = 0;
+        int i = 0;
+
+        while (i < s.Length && lines < 64)
+        {
+            int end = NextBreak(s, ref i, perLine);
+            if (end <= i) break;
+            i = end;
+            lines++;
+        }
+
+        return lines;
+    }
+
+    static int CharsPerLine(int width, int scale)
+    {
+        return Mathf.Max(1, (width + scale) / (PrinterGlyphs.Advance * scale));
+    }
+
+    /// <summary>
+    /// Advances i past leading spaces and returns where this line ends: the last space that fits, or a
+    /// hard break at perLine for a word longer than the column.
+    /// </summary>
+    static int NextBreak(string s, ref int i, int perLine)
+    {
+        while (i < s.Length && (s[i] == ' ' || s[i] == '\n' || s[i] == '\r')) i++;
+        if (i >= s.Length) return i;
+
+        int hard = s.IndexOf('\n', i);
+        int end = Mathf.Min(s.Length, i + perLine);
+        if (hard >= 0 && hard < end) return hard;
+
+        if (end < s.Length)
+        {
+            int space = s.LastIndexOf(' ', end - 1, end - i);
+            if (space > i) end = space;
+        }
+        return end;
+    }
+
+    /// <summary>Texels a string actually inks at this scale - the trailing gutter is not part of it.</summary>
+    static int Ink(string s, int scale)
+    {
+        if (string.IsNullOrEmpty(s)) return 0;
+        return PrinterGlyphs.MeasureWidth(s, scale) - scale;
+    }
+
+    /// <summary>Largest scale from hi down to lo at which the string fits the width. Never returns 0.</summary>
+    static int FitScale(string s, int width, int hi, int lo)
+    {
+        if (lo < 1) lo = 1;
+        for (int k = hi; k > lo; k--)
+            if (Ink(s, k) <= width) return k;
+        return lo;
+    }
+
+    /// <summary>Truncates to what the width holds. Defensive: the labels are authored, the widths are not.</summary>
+    static string Clip(string s, int width, int scale)
+    {
+        if (string.IsNullOrEmpty(s)) return s;
+        int fits = (width + scale) / (PrinterGlyphs.Advance * scale);
+        if (fits >= s.Length) return s;
+        return (fits > 0) ? s.Substring(0, fits) : "";
+    }
+
+    // ============================================================================================= crt
     void Scanlines()
     {
         if (scanlineStrength <= 0.001f) return;
@@ -651,5 +1215,11 @@ public class PrinterScreen : MonoBehaviour
         return new Color32((byte)(Mathf.Clamp01(c.r) * 255f),
                            (byte)(Mathf.Clamp01(c.g) * 255f),
                            (byte)(Mathf.Clamp01(c.b) * 255f), 255);
+    }
+
+    /// <summary>Pulls a colour toward the field, for a bay the selected model has no use for.</summary>
+    static Color32 Dimmed(Color32 c, float t)
+    {
+        return new Color32((byte)(c.r * t), (byte)(c.g * t), (byte)(c.b * t), 255);
     }
 }
