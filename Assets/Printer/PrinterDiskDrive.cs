@@ -246,11 +246,25 @@ public class PrinterDiskDrive : MonoBehaviour
     }
 
     /// <summary>
-    /// The nearest disk whose grip point is inside the mouth. Held or loose both count: the arm cannot
-    /// release into a slot (see the header), so "held and close enough" IS the insertion gesture.
+    /// The disk being offered to the slot - held or loose, in that order.
+    ///
+    /// The HELD one is tested directly, with no physics query at all, because RobotArmGripper carries
+    /// with detectCollisions = false: a prop in the arm's hand is not in the physics scene, and an
+    /// OverlapBox looking for it finds nothing however well aimed it is. PrinterIntake gets away with a
+    /// pure overlap scan because it only ever eats props that have been PUT DOWN. This slot is the
+    /// opposite case and cost an afternoon to find out.
+    ///
+    /// The overlap scan is kept for the loose case - a disk left standing in the mouth by something
+    /// other than the arm - and it is the only path that can be reached without a gripper in the scene.
     /// </summary>
     PrinterDisk FindOfferedDisk()
     {
+        if (gripper != null && gripper.Held != null)
+        {
+            PrinterDisk held = gripper.Held.GetComponentInParent<PrinterDisk>();
+            if (held != null && held != _disk && InsideMouth(gripper.Held)) return held;
+        }
+
         if (_overlap == null) return null;
 
         Vector3 centre = MouthCentre;
@@ -281,14 +295,9 @@ public class PrinterDiskDrive : MonoBehaviour
 
             // The grip point decides, not the collider: a disk merely brushing the case from the side
             // has a collider in the box while its centre is nowhere near the slot.
-            Vector3 local = transform.InverseTransformPoint(g.GripPointWorld);
-            local.z -= mouthDistance;
-            local.y -= mouthOffsetY;
-            if (Mathf.Abs(local.x) > mouthHalfExtents.x) continue;
-            if (Mathf.Abs(local.y) > mouthHalfExtents.y) continue;
-            if (Mathf.Abs(local.z) > mouthHalfExtents.z) continue;
+            if (!InsideMouth(g)) continue;
 
-            float d = local.sqrMagnitude;
+            float d = (transform.InverseTransformPoint(g.GripPointWorld) - MouthLocal).sqrMagnitude;
             if (d >= bestDist) continue;
             bestDist = d;
             best = disk;
@@ -296,6 +305,19 @@ public class PrinterDiskDrive : MonoBehaviour
 
         return best;
     }
+
+    /// <summary>Is this prop's grip point inside the box in front of the slot?</summary>
+    bool InsideMouth(Grabbable g)
+    {
+        if (g == null) return false;
+
+        Vector3 local = transform.InverseTransformPoint(g.GripPointWorld) - MouthLocal;
+        return Mathf.Abs(local.x) <= mouthHalfExtents.x &&
+               Mathf.Abs(local.y) <= mouthHalfExtents.y &&
+               Mathf.Abs(local.z) <= mouthHalfExtents.z;
+    }
+
+    Vector3 MouthLocal { get { return new Vector3(0f, mouthOffsetY, mouthDistance); } }
 
     // ------------------------------------------------------------------------------------------ take
     void Take(PrinterDisk disk)

@@ -49,6 +49,9 @@ public class PauseMenu : MonoBehaviour
     bool leaving;
     Coroutine anim;
     MenuButton lastFocus;
+#if UNITY_WEBGL && !UNITY_EDITOR
+    bool wasPointerLocked;
+#endif
 
     void Awake()
     {
@@ -74,7 +77,11 @@ public class PauseMenu : MonoBehaviour
     {
         if (leaving) return;
 
-        if (TogglePressed())
+        // Evaluated first and unconditionally: it tracks the lock frame by frame, so it must not
+        // be short-circuited away by the key check.
+        bool escaped = PointerLockEscaped();
+
+        if (escaped || TogglePressed())
         {
             // While the settings sheet is up, Cancel belongs to the sheet: it closes, the pause stays.
             if (settingsPanel != null && settingsPanel.IsOpen) return;
@@ -103,6 +110,27 @@ public class PauseMenu : MonoBehaviour
 
         var pad = Gamepad.current;
         return gamepadStartToggles && pad != null && pad.startButton.wasPressedThisFrame;
+    }
+
+    /// <summary>
+    /// The browser's version of the toggle key. Escape inside a page is spent on leaving pointer
+    /// lock: the browser handles it and the key press never reaches the game, so the one gesture
+    /// every player already knows would otherwise do nothing here. Losing a lock gameplay still
+    /// wants is the same intent expressed in the only way we can observe.
+    ///
+    /// It insists on a real locked-to-unlocked transition, so a re-lock the browser refuses after
+    /// Resume -- which never becomes a lock in the first place -- cannot spin the menu back open.
+    /// </summary>
+    bool PointerLockEscaped()
+    {
+#if UNITY_WEBGL && !UNITY_EDITOR
+        bool locked = Cursor.lockState == CursorLockMode.Locked;
+        bool escaped = wasPointerLocked && !locked && CursorControl.Requested == CursorLockMode.Locked;
+        wasPointerLocked = locked;
+        return escaped;
+#else
+        return false;
+#endif
     }
 
     // ------------------------------------------------------------------------------ open and close

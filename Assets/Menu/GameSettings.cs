@@ -39,6 +39,24 @@ public static class GameSettings
 
     public static bool Loaded { get; private set; }
 
+    /// <summary>
+    /// Whether the platform lets the game choose its own resolution, window mode and vsync.
+    /// False in a browser: the canvas belongs to the page that embeds it and the frame rate
+    /// belongs to requestAnimationFrame, so those three rows are hidden there rather than
+    /// shown doing nothing -- and, more importantly, never written to the engine.
+    /// </summary>
+    public static bool ScreenOptionsSupported
+    {
+        get
+        {
+#if UNITY_WEBGL && !UNITY_EDITOR
+            return false;
+#else
+            return true;
+#endif
+        }
+    }
+
     /// <summary>Raised after <see cref="Apply"/>, for anything that mirrors the settings.</summary>
     public static event Action Applied;
 
@@ -64,9 +82,13 @@ public static class GameSettings
         WindowMode = WindowModes[Mathf.Clamp(mode, 0, WindowModes.Length - 1)];
 
         var native = Screen.currentResolution;
-        Resolution = new Vector2Int(
-            Mathf.Max(PlayerPrefs.GetInt(KeyWidth,  native.width),  640),
-            Mathf.Max(PlayerPrefs.GetInt(KeyHeight, native.height), 480));
+        Resolution = ScreenOptionsSupported
+            ? new Vector2Int(
+                Mathf.Max(PlayerPrefs.GetInt(KeyWidth,  native.width),  640),
+                Mathf.Max(PlayerPrefs.GetInt(KeyHeight, native.height), 480))
+            // In a browser the only honest answer is the canvas the page handed us, and a size
+            // saved on someone's desktop must never come back to fight it.
+            : new Vector2Int(Screen.width, Screen.height);
 
         Loaded = true;
     }
@@ -81,11 +103,13 @@ public static class GameSettings
         // asset, so the player's choice has to be written after it.
         if (QualitySettings.names.Length > 0)
             QualitySettings.SetQualityLevel(Mathf.Clamp(QualityLevel, 0, QualitySettings.names.Length - 1), true);
-        QualitySettings.vSyncCount = VSync ? 1 : 0;
+        if (ScreenOptionsSupported) QualitySettings.vSyncCount = VSync ? 1 : 0;
 
         // The editor owns its own Game view size; forcing a resolution there just fights
-        // the developer, so screen changes are a player-build concern only.
-        if (!Application.isEditor)
+        // the developer. A browser canvas is owned by the page that embeds it -- calling
+        // SetResolution inside an itch.io frame pins the canvas to a size the frame never
+        // had, and the game ends up cropped or letterboxed. Desktop builds only.
+        if (ScreenOptionsSupported && !Application.isEditor)
         {
             bool sameSize = Screen.width == Resolution.x && Screen.height == Resolution.y;
             if (!sameSize || Screen.fullScreenMode != WindowMode)
@@ -99,10 +123,17 @@ public static class GameSettings
     {
         PlayerPrefs.SetFloat(KeyMaster, MasterVolume);
         PlayerPrefs.SetInt(KeyQuality, QualityLevel);
-        PlayerPrefs.SetInt(KeyVSync, VSync ? 1 : 0);
-        PlayerPrefs.SetInt(KeyMode, IndexOfMode(WindowMode));
-        PlayerPrefs.SetInt(KeyWidth, Resolution.x);
-        PlayerPrefs.SetInt(KeyHeight, Resolution.y);
+
+        // Where the screen is not ours to set, it is not ours to remember either: writing the
+        // current canvas size back would overwrite the player's desktop choice with a browser one.
+        if (ScreenOptionsSupported)
+        {
+            PlayerPrefs.SetInt(KeyVSync, VSync ? 1 : 0);
+            PlayerPrefs.SetInt(KeyMode, IndexOfMode(WindowMode));
+            PlayerPrefs.SetInt(KeyWidth, Resolution.x);
+            PlayerPrefs.SetInt(KeyHeight, Resolution.y);
+        }
+
         PlayerPrefs.Save();
     }
 
@@ -120,6 +151,11 @@ public static class GameSettings
     public static List<Vector2Int> AvailableResolutions()
     {
         if (!Loaded) Load();
+
+        // A browser has exactly one "display": the canvas it gave us. Screen.resolutions there
+        // is a fiction, so offer the truth and let the settings sheet hide the row.
+        if (!ScreenOptionsSupported)
+            return new List<Vector2Int> { new Vector2Int(Screen.width, Screen.height) };
 
         var seen = new HashSet<long>();
         var list = new List<Vector2Int>();

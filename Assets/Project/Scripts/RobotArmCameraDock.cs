@@ -952,8 +952,9 @@ public class RobotArmCameraDock : MonoBehaviour
     void SetCursorLock(bool locked)
     {
         if (!lockCursorWhileDocked) return;
-        Cursor.lockState = locked ? CursorLockMode.Locked : CursorLockMode.None;
-        Cursor.visible = !locked;
+        // Through CursorControl, so a browser taking the lock back stays distinguishable from
+        // this line handing it back on undock.
+        CursorControl.Set(locked ? CursorLockMode.Locked : CursorLockMode.None, !locked);
     }
 
     void SetState(DockState s)

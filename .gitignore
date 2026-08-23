@@ -115,3 +115,6 @@ InitTestScene*.unity*
 
 # git-lfs hooks accidentally written to a literal dev/null path on Windows
 /dev/
+
+# Player builds produced by Tools > Build > WebGL for itch.io
+/[Bb]uilds/

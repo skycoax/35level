@@ -32,13 +32,15 @@ public static class GamePause
         IsPaused = true;
 
         scaleBeforePause = Time.timeScale > 0f ? Time.timeScale : 1f;
-        lockBeforePause = Cursor.lockState;
+        // What gameplay asked for, not what it currently has: in a browser the pause is often
+        // triggered *by* the lock being taken away, and restoring the taken-away state on resume
+        // would hand the player back a free cursor in a first-person view.
+        lockBeforePause = CursorControl.Requested;
         cursorVisibleBeforePause = Cursor.visible;
 
         Time.timeScale = 0f;
         AudioListener.pause = true;
-        Cursor.lockState = CursorLockMode.None;
-        Cursor.visible = true;
+        CursorControl.Set(CursorLockMode.None, true);
 
         if (Changed != null) Changed(true);
     }
@@ -50,8 +52,10 @@ public static class GamePause
 
         Time.timeScale = scaleBeforePause;
         AudioListener.pause = false;
-        Cursor.lockState = lockBeforePause;
-        Cursor.visible = cursorVisibleBeforePause;
+        // A browser only grants pointer lock from inside a user gesture; the click on Resume is
+        // one, so asking here is the moment most likely to succeed. If it is refused anyway the
+        // engine re-asks on the player's next click.
+        CursorControl.Set(lockBeforePause, cursorVisibleBeforePause);
 
         if (Changed != null) Changed(false);
     }

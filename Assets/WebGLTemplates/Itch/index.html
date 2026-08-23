@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+    <meta name="viewport" content="width=device-width, height=device-height, initial-scale=1.0, user-scalable=no, shrink-to-fit=yes, viewport-fit=cover">
+    <title>{{{ PRODUCT_NAME }}}</title>
+#if DEVELOPMENT_PLAYER
+    <script src="<<<TemplateData/profiler.js>>>"></script>
+#endif
+    <style>
+      /* The page is an itch.io iframe: it must never scroll, never letterbox and never
+         show chrome of its own. Everything below exists to keep the canvas exactly the
+         size of the frame the player was given. */
+      * { box-sizing: border-box; }
+
+      html, body {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: #07090c;
+        color: #edf1f5;
+        font-family: "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+        -webkit-tap-highlight-color: transparent;
+        overscroll-behavior: none;
+        touch-action: none;
+      }
+
+      #unity-container {
+        position: fixed;
+        inset: 0;
+        background: radial-gradient(ellipse at 50% 35%, #1a1f27 0%, #07090c 78%);
+      }
+
+      /* No inline width/height on the canvas: the CSS box is the source of truth and
+         Unity matches the render target to it (times devicePixelRatio) every frame. */
+      #unity-canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+        background: #07090c;
+        outline: none;
+      }
+
+      /* ---------------------------------------------------------------- loading */
+
+      #unity-loading {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 26px;
+        background: radial-gradient(ellipse at 50% 35%, #1a1f27 0%, #07090c 78%);
+        transition: opacity .45s ease;
+        z-index: 3;
+      }
+      #unity-loading.hidden { opacity: 0; pointer-events: none; }
+
+      #unity-loading-title {
+        font-size: clamp(20px, 4.2vw, 40px);
+        font-weight: 700;
+        letter-spacing: .22em;
+        text-transform: uppercase;
+        color: #edf1f5;
+        text-align: center;
+        padding: 0 16px;
+      }
+
+      #unity-progress-track {
+        position: relative;
+        width: min(420px, 68vw);
+        height: 3px;
+        background: #232a34;
+        border-radius: 2px;
+        overflow: hidden;
+      }
+      #unity-progress-fill {
+        position: absolute;
+        left: 0;
+        top: 0;
+        bottom: 0;
+        width: 0%;
+        background: linear-gradient(90deg, #6e4314, #ff9a2e);
+        box-shadow: 0 0 12px rgba(255, 154, 46, .55);
+        transition: width .18s linear;
+      }
+
+      #unity-loading-note {
+        font-size: 12px;
+        letter-spacing: .16em;
+        text-transform: uppercase;
+        color: #798593;
+      }
+
+      /* ----------------------------------------------------- click-to-play hint */
+
+      #unity-hint {
+        position: absolute;
+        left: 50%;
+        bottom: 22px;
+        transform: translateX(-50%);
+        padding: 8px 16px;
+        border: 1px solid #2b333e;
+        border-radius: 999px;
+        background: rgba(7, 9, 12, .82);
+        color: #798593;
+        font-size: 12px;
+        letter-spacing: .08em;
+        white-space: nowrap;
+        pointer-events: none;
+        opacity: 0;
+        transition: opacity .35s ease;
+        z-index: 2;
+      }
+      #unity-hint.show { opacity: 1; }
+
+      /* -------------------------------------------------------------- fullscreen */
+
+      #unity-fullscreen {
+        position: absolute;
+        right: 10px;
+        bottom: 10px;
+        width: 34px;
+        height: 34px;
+        border: 1px solid #2b333e;
+        border-radius: 7px;
+        background: rgba(7, 9, 12, .55);
+        color: #798593;
+        cursor: pointer;
+        opacity: .28;
+        transition: opacity .2s ease, color .2s ease, border-color .2s ease;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        padding: 0;
+        z-index: 2;
+      }
+      #unity-fullscreen.ready { display: flex; }
+      #unity-fullscreen:hover { opacity: 1; color: #ff9a2e; border-color: #6e4314; }
+      #unity-fullscreen svg { width: 16px; height: 16px; display: block; }
+
+      /* ----------------------------------------------------------------- banners */
+
+      #unity-warning {
+        position: absolute;
+        left: 50%;
+        top: 14px;
+        transform: translateX(-50%);
+        width: min(680px, 92%);
+        z-index: 4;
+        display: none;
+      }
+      #unity-warning > div {
+        margin-bottom: 8px;
+        padding: 11px 14px;
+        border-radius: 8px;
+        font-size: 13px;
+        line-height: 1.45;
+        text-align: center;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="unity-container">
+      <canvas id="unity-canvas" tabindex="0"></canvas>
+
+      <div id="unity-loading">
+        <div id="unity-loading-title">{{{ PRODUCT_NAME }}}</div>
+        <div id="unity-progress-track"><div id="unity-progress-fill"></div></div>
+        <div id="unity-loading-note">Загрузка <span id="unity-progress-pct">0%</span></div>
+      </div>
+
+      <div id="unity-hint">Кликните по игре, чтобы управлять</div>
+
+      <button id="unity-fullscreen" title="На весь экран" aria-label="На весь экран">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M1.6 5.6V1.6h4M10.4 1.6h4v4M14.4 10.4v4h-4M5.6 14.4h-4v-4"/>
+        </svg>
+      </button>
+
+      <div id="unity-warning"></div>
+    </div>
+
+    <script>
+      var container  = document.querySelector("#unity-container");
+      var canvas     = document.querySelector("#unity-canvas");
+      var loading    = document.querySelector("#unity-loading");
+      var fill       = document.querySelector("#unity-progress-fill");
+      var pct        = document.querySelector("#unity-progress-pct");
+      var hint       = document.querySelector("#unity-hint");
+      var fsButton   = document.querySelector("#unity-fullscreen");
+      var warningBox = document.querySelector("#unity-warning");
+
+      var isMobile = /iPhone|iPad|iPod|Android|Mobile/i.test(navigator.userAgent);
+
+      // Errors and warnings from the engine. Errors stay up: on itch.io a silent black
+      // canvas is the most common "the game is broken" report, so it has to say why.
+      function unityShowBanner(msg, type) {
+        var div = document.createElement("div");
+        div.innerHTML = msg;
+        if (type == "error") {
+          div.style.cssText = "background:#3a1010;border:1px solid #7a2020;color:#ffd9d9";
+        } else if (type == "warning") {
+          div.style.cssText = "background:#332609;border:1px solid #6e4314;color:#ffe6bf";
+        } else {
+          div.style.cssText = "background:#13171e;border:1px solid #2b333e;color:#edf1f5";
+        }
+        warningBox.appendChild(div);
+        warningBox.style.display = "block";
+        if (type != "error") {
+          setTimeout(function () {
+            if (div.parentNode) warningBox.removeChild(div);
+            if (!warningBox.children.length) warningBox.style.display = "none";
+          }, 6000);
+        }
+      }
+
+      var buildUrl  = "Build";
+      var loaderUrl = buildUrl + "/{{{ LOADER_FILENAME }}}";
+      var config = {
+        arguments: [],
+        dataUrl: buildUrl + "/{{{ DATA_FILENAME }}}",
+        frameworkUrl: buildUrl + "/{{{ FRAMEWORK_FILENAME }}}",
+#if USE_WASM
+        codeUrl: buildUrl + "/{{{ CODE_FILENAME }}}",
+#endif
+#if SYMBOLS_FILENAME
+        symbolsUrl: buildUrl + "/{{{ SYMBOLS_FILENAME }}}",
+#endif
+        streamingAssetsUrl: "StreamingAssets",
+        companyName: {{{ JSON.stringify(COMPANY_NAME) }}},
+        productName: {{{ JSON.stringify(PRODUCT_NAME) }}},
+        productVersion: {{{ JSON.stringify(PRODUCT_VERSION) }}},
+        showBanner: unityShowBanner,
+      };
+
+      // A retina display would otherwise ask this URP scene for four times the pixels and
+      // halve the frame rate. Two is the ceiling on desktop; phones render 1:1 with the CSS box.
+      config.devicePixelRatio = isMobile ? 1 : Math.min(window.devicePixelRatio || 1, 2);
+
+      // Keep Application.persistentDataPath (and therefore PlayerPrefs) in IndexedDB so the
+      // settings the player picks survive a page reload.
+      config.autoSyncPersistentDataPath = true;
+
+      // Arrows, space and tab scroll or leave the itch.io page unless the page says no.
+      // preventDefault only, never stopPropagation, or the engine stops seeing the key.
+      var swallow = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space", "Tab", "Backquote"];
+      window.addEventListener("keydown", function (e) {
+        if (swallow.indexOf(e.code) !== -1) e.preventDefault();
+      }, false);
+
+      // Right mouse is a game button here, not a place for the browser menu.
+      canvas.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+
+      // Keyboard input only reaches the engine while the canvas holds focus, and an iframe
+      // starts unfocused. Take focus on every press, and say so once until the first click.
+      function grabFocus() {
+        try { canvas.focus(); } catch (e) { /* focus is best effort */ }
+      }
+      container.addEventListener("pointerdown", function () {
+        grabFocus();
+        hint.classList.remove("show");
+      });
+      window.addEventListener("focus", grabFocus);
+
+      var script = document.createElement("script");
+      script.src = loaderUrl;
+      script.onload = function () {
+        createUnityInstance(canvas, config, function (progress) {
+          var p = Math.round(progress * 100);
+          fill.style.width = p + "%";
+          pct.textContent = p + "%";
+        }).then(function (unityInstance) {
+          loading.classList.add("hidden");
+          setTimeout(function () { loading.style.display = "none"; }, 500);
+
+          grabFocus();
+          if (!isMobile) {
+            hint.classList.add("show");
+            setTimeout(function () { hint.classList.remove("show"); }, 6000);
+          }
+
+          fsButton.classList.add("ready");
+          fsButton.onclick = function () {
+            unityInstance.SetFullscreen(1);
+            grabFocus();
+          };
+        }).catch(function (message) {
+          loading.classList.add("hidden");
+          unityShowBanner("Не удалось запустить игру.<br>" + message, "error");
+        });
+      };
+      script.onerror = function () {
+        loading.classList.add("hidden");
+        unityShowBanner("Не удалось загрузить " + loaderUrl + " - файлы сборки не найдены.", "error");
+      };
+      document.body.appendChild(script);
+    </script>
+  </body>
+</html>

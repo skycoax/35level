@@ -42,8 +42,7 @@ public class MainMenu : MonoBehaviour
         // cursor lock over the menu, but the audio pause it set still has to be lifted.
         GamePause.Forget();
         Time.timeScale = 1f;
-        Cursor.lockState = CursorLockMode.None;
-        Cursor.visible = true;
+        CursorControl.Set(CursorLockMode.None, true);
 
         if (!GameSettings.Loaded) GameSettings.LoadAndApply();
 

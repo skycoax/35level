@@ -32,6 +32,7 @@ public class SettingsPanel : MonoBehaviour
     void Awake()
     {
         panel = GetComponent<MenuPanel>();
+        HideRowsThePlatformIgnores();
 
         if (resolutionStepper != null) resolutionStepper.Changed += OnResolutionChanged;
         if (windowModeStepper != null) windowModeStepper.Changed += OnWindowModeChanged;
@@ -61,6 +62,27 @@ public class SettingsPanel : MonoBehaviour
     {
         // One write per visit rather than one per keystroke.
         GameSettings.Save();
+    }
+
+    /// <summary>
+    /// Drops the rows the current platform cannot honour. In a browser the canvas size, the window
+    /// mode and vsync all belong to the page, not to the game -- leaving those rows on screen would
+    /// break the one promise this sheet makes, that every control here actually does something.
+    ///
+    /// The stepper component sits on the row object itself, so hiding the component hides the row.
+    /// </summary>
+    void HideRowsThePlatformIgnores()
+    {
+        if (GameSettings.ScreenOptionsSupported) return;
+
+        if (resolutionStepper != null) resolutionStepper.gameObject.SetActive(false);
+        if (windowModeStepper != null) windowModeStepper.gameObject.SetActive(false);
+        if (vsyncStepper      != null) vsyncStepper.gameObject.SetActive(false);
+
+        // The sheet opens by selecting firstSelected and re-selects it whenever focus is lost.
+        // Pointed at a hidden row that is an unusable menu, so move it to the first row left.
+        if (panel != null && (panel.firstSelected == null || !panel.firstSelected.gameObject.activeSelf))
+            panel.firstSelected = qualityStepper != null ? (Selectable)qualityStepper : volumeSlider;
     }
 
     /// <summary>Pushes the current settings into the widgets without echoing back as edits.</summary>
